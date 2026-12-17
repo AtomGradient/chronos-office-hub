@@ -1,0 +1,46 @@
+# Chronos Office Hub
+
+[English](README.md) | 简体中文
+
+基于 [Chronos SDK 0.6.16](https://github.com/AtomGradient/chronos-kit)（PyPI `chronos-learn==0.6.16` 与 `chronos-infer==0.6.16`）构建的多机位空间记忆中枢示例。将多个摄像头画面绑定至具体空间位置（如 `lobby`、`meeting_room`、`desk_a`），在物品移出单路镜头视野时保留其历史位置记录，隔离外部不可信输入，并在本地回答空间位置问题。
+
+## 环境要求
+
+- macOS 14.0+（Apple Silicon `M1`–`M4`）或 Linux（`x86_64` / `arm64`）
+- Python 3.10+
+- 可选：`ffmpeg` 与 [`go2rtc`](https://github.com/AlexxIT/go2rtc)（用于接入电脑摄像头、本地 `.mp4` 或多路 RTSP/ONVIF 安防摄像头）
+
+## 快速开始（无需摄像头硬件）
+
+### 1. 安装依赖并运行单元测试
+
+```bash
+git clone https://github.com/AtomGradient/chronos-office-hub.git
+cd chronos-office-hub
+python3 -m pip install chronos-learn==0.6.16 chronos-infer==0.6.16
+python3 -m unittest discover -s tests -v
+```
+
+### 2. 运行内置多机位回放（`--demo-stream`）
+
+自动回放三路示例机位（`desk_a`、`lobby`、`meeting_room`），首次运行匿名从 Hugging Face 拉取 `AtomGradient/Qwen3.5-Chronos-0.8B-4bit`（无需配置 `HF_TOKEN`），重新加载磁盘加密状态并验证跨机位物品位置保持与移动更新：
+
+```bash
+python3 office_hub.py --demo-stream
+```
+
+## 启动本地 HTTP 服务与网页控制台
+
+```bash
+python3 office_hub.py --serve --seed-demo-cameras --port 8091
+```
+
+在浏览器打开 `http://127.0.0.1:8091/` 查看各机位快照、空间观察时间线与交互问答。
+
+## 扩展文档
+
+- [三阶视频接入与部署指南](docs/CAMERA-STREAMING-GUIDE.zh-CN.md) — 完整三阶接入方案（第 0 阶内置 `--demo-stream` 免硬件体验、第 1 阶本机摄像头/本地 `.mp4` `ffmpeg` 一行推流与闲置手机接入、第 2 阶 `go2rtc` + RTSP/ONVIF 多路安防摄像头机位绑定与局域网不出端隐私说明）、Apple Metal 视觉模型 `--vlm-model` 参数、加密记忆包迁移与 HTTP 接口参考。你或你的编程 Agent 可直接阅读 [`docs/CAMERA-STREAMING-GUIDE.zh-CN.md`](docs/CAMERA-STREAMING-GUIDE.zh-CN.md) 与 [`office_hub.py`](office_hub.py) 获取全部参数细节。
+
+## 开源协议
+
+Apache License 2.0，详见 [LICENSE](LICENSE)。

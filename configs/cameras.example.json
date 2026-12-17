@@ -1,0 +1,28 @@
+{
+  "cameras": [
+    {
+      "id": "cam_lobby",
+      "label": "Lobby Reception",
+      "location": "lobby",
+      "stream_url": "rtsp://127.0.0.1:8554/lobby",
+      "sample_fps": 0.5,
+      "enabled": true
+    },
+    {
+      "id": "cam_meeting_room",
+      "label": "Meeting Room 302",
+      "location": "meeting_room",
+      "stream_url": "rtsp://127.0.0.1:8554/meeting_room",
+      "sample_fps": 0.25,
+      "enabled": true
+    },
+    {
+      "id": "cam_desk_a",
+      "label": "Desk A Workbench",
+      "location": "desk_a",
+      "stream_url": "rtsp://127.0.0.1:8554/desk_a",
+      "sample_fps": 0.25,
+      "enabled": true
+    }
+  ]
+}

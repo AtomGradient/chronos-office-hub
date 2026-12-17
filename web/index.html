@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chronos Office Hub</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1116;
+      --panel: #171a22;
+      --border: #272c38;
+      --text: #e9edf4;
+      --muted: #939db0;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #eab308;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .meta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .cam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+    .cam-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #111319;
+    }
+    .cam-card img { width: 100%; height: 126px; object-fit: cover; display: block; background: #0b0d12; }
+    .cam-info { padding: 8px 10px; font-size: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.16); color: var(--ok); }
+    .badge.warn { background: rgba(234, 179, 8, 0.16); color: var(--warn); }
+    form { display: flex; gap: 8px; margin-bottom: 12px; }
+    input[type="text"] {
+      flex: 1;
+      background: #0d0f14;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: default; }
+    .answer-box {
+      background: #0d0f14;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 13px;
+      min-height: 44px;
+      white-space: pre-wrap;
+    }
+    .event-list {
+      list-style: none;
+      padding: 0;
+      margin: 14px 0 0;
+      max-height: 300px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .event-list li {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 12px;
+      background: #12151c;
+    }
+    .event-head { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Chronos Office Hub</h1>
+    <div id="statusMeta" class="meta">Connecting...</div>
+  </header>
+  <main>
+    <section>
+      <h2>Camera Views</h2>
+      <div id="camGrid" class="cam-grid"></div>
+    </section>
+    <section>
+      <h2>Spatial Memory Q&amp;A</h2>
+      <form id="askForm">
+        <input id="questionInput" type="text" placeholder="Where is Red Pelican Case 19?" required />
+        <button id="askBtn" type="submit">Ask</button>
+      </form>
+      <div id="answerBox" class="answer-box">Ask a question about objects observed across cameras.</div>
+      <h2 style="margin-top:18px">Recent Observations</h2>
+      <ul id="eventList" class="event-list"></ul>
+    </section>
+  </main>
+  <script>
+    const statusMeta = document.getElementById('statusMeta');
+    const camGrid = document.getElementById('camGrid');
+    const eventList = document.getElementById('eventList');
+    const askForm = document.getElementById('askForm');
+    const questionInput = document.getElementById('questionInput');
+    const askBtn = document.getElementById('askBtn');
+    const answerBox = document.getElementById('answerBox');
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/v1/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        statusMeta.textContent = `${data.backend} (${data.device}) · active=${data.active_memories} · archived=${data.archived_records} · gen=${data.generation_id}`;
+        const cams = Array.isArray(data.cameras) ? data.cameras : [];
+        camGrid.innerHTML = cams.length === 0
+          ? '<div class="meta">No camera frames ingested yet.</div>'
+          : cams.map((c) => `
+            <div class="cam-card">
+              ${c.has_frame ? `<img src="/snapshot/${encodeURIComponent(c.camera_id)}?seq=${c.sequence}" alt="${esc(c.label)}" />` : '<div style="height:126px;display:flex;align-items:center;justify-content:center" class="meta">Waiting for frame</div>'}
+              <div class="cam-info">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <strong>${esc(c.label)}</strong>
+                  <span class="badge ${c.stale ? 'warn' : 'ok'}">${c.stale ? 'idle' : 'live'} #${c.sequence}</span>
+                </div>
+                <div class="meta">location: ${esc(c.location)}</div>
+              </div>
+            </div>`).join('');
+        const evs = Array.isArray(data.recent_observations) ? data.recent_observations : [];
+        eventList.innerHTML = evs.slice(0, 12).map((e) => `
+          <li>
+            <div class="event-head">${esc(e.timestamp)} · ${esc(e.source)} · location=${esc(e.location)}</div>
+            <div>${esc(e.text)}</div>
+          </li>`).join('');
+      } catch (_) {}
+    }
+
+    askForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const q = questionInput.value.trim();
+      if (!q) return;
+      askBtn.disabled = true;
+      answerBox.textContent = 'Querying spatial memory...';
+      try {
+        const res = await fetch('/api/v1/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q }),
+        });
+        const data = await res.json();
+        answerBox.textContent = data.ok
+          ? `${data.answer}\n\n[matched_memories=${data.matched_memories} · ${data.elapsed_ms} ms]`
+          : `Error: ${data.error || 'request_failed'}`;
+      } catch (err) {
+        answerBox.textContent = `Request error: ${err}`;
+      } finally {
+        askBtn.disabled = false;
+      }
+    });
+
+    refreshStatus();
+    setInterval(refreshStatus, 3000);
+  </script>
+</body>
+</html>
