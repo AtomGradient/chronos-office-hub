@@ -25,7 +25,7 @@ python3 -m unittest discover -s tests -v
 
 ### 2. Run the Built-in Multi-Camera Replay (`--demo-stream`)
 
-Replays sample frames across three camera views (`desk_a`, `lobby`, `meeting_room`), downloads `AtomGradient/Qwen3.5-Chronos-0.8B-4bit` from Hugging Face on first run (no `HF_TOKEN` needed), reloads encrypted state from disk, and verifies cross-view object persistence and location updates:
+Replays sample frames across three camera views (`desk_a`, `lobby`, `meeting_room`), downloads `AtomGradient/Qwen3.5-Chronos-0.8B-4bit` from Hugging Face on first run (no `HF_TOKEN` needed; Mainland China users can set `export CHRONOS_MODEL_MIRROR=modelscope` to pull from [ModelScope](https://modelscope.cn/organization/AtomGradIent)), reloads encrypted state from disk, and verifies cross-view object persistence and location updates:
 
 ```bash
 python3 office_hub.py --demo-stream

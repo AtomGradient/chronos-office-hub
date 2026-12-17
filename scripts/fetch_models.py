@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 AtomGradient. All rights reserved.
-"""Fetch and verify Chronos models from Hugging Face with local shard hard-linking."""
+"""Fetch and verify Chronos models from Hugging Face or ModelScope with local shard hard-linking."""
 from __future__ import annotations
 
 import argparse
@@ -17,7 +17,10 @@ from office_hub_core.model_cache import DEFAULT_MODEL_ID, prepare_model_cache  #
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Download and SHA-256 verify Chronos models from Hugging Face."
+        description=(
+            "Download and SHA-256 verify Chronos models from Hugging Face (default), "
+            "ModelScope (CHRONOS_MODEL_MIRROR=modelscope), or CHRONOS_MODEL_BASE_URL."
+        )
     )
     parser.add_argument(
         "--model",

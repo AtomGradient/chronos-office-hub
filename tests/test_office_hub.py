@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
@@ -25,6 +27,14 @@ from office_hub_core import (
     render_demo_png,
 )
 from office_hub_core.demo_assets import MAX_FRAME_BYTES, inspect_image_bytes, validate_camera_id
+from office_hub_core.model_cache import (
+    HF_BASE_URL,
+    MODELSCOPE_BASE_URL,
+    prepare_model_cache,
+    resolve_model_base_url,
+    validate_model_base_url,
+)
+from chronos_learn import load_model_catalog
 from office_hub_core.stream_worker import (
     CameraStreamSpec,
     CameraStreamSupervisor,
@@ -431,6 +441,157 @@ class TestSpatialMemoryAndHTTPServer(unittest.TestCase):
                     th.join(timeout=3.0)
 
 
+class TestModelMirrorResolutionAndCache(unittest.TestCase):
+    def test_mirror_and_base_url_resolution_edge_cases(self) -> None:
+        # 1. Default Hugging Face
+        self.assertEqual(resolve_model_base_url({}), (HF_BASE_URL, "huggingface", False))
+        self.assertEqual(
+            resolve_model_base_url({"CHRONOS_MODEL_MIRROR": "  HuggingFace  "}),
+            (HF_BASE_URL, "huggingface", False),
+        )
+
+        # 2. ModelScope mirror (case-insensitive, trimmed)
+        self.assertEqual(
+            resolve_model_base_url({"CHRONOS_MODEL_MIRROR": "modelscope"}),
+            (MODELSCOPE_BASE_URL, "modelscope", False),
+        )
+        self.assertEqual(
+            resolve_model_base_url({"CHRONOS_MODEL_MIRROR": "  ModelScope "}),
+            ("https://modelscope.cn/models/AtomGradIent", "modelscope", False),
+        )
+
+        # 3. Explicit CHRONOS_MODEL_BASE_URL takes precedence over CHRONOS_MODEL_MIRROR
+        self.assertEqual(
+            resolve_model_base_url(
+                {
+                    "CHRONOS_MODEL_MIRROR": "huggingface",
+                    "CHRONOS_MODEL_BASE_URL": "https://modelscope.cn/models/AtomGradIent/",
+                }
+            ),
+            ("https://modelscope.cn/models/AtomGradIent", "custom_base_url", True),
+        )
+        self.assertEqual(
+            resolve_model_base_url(
+                {
+                    "CHRONOS_MODEL_MIRROR": "modelscope",
+                    "CHRONOS_MODEL_BASE_URL": "http://127.0.0.1:18080/mirror/",
+                }
+            ),
+            ("http://127.0.0.1:18080/mirror", "custom_base_url", True),
+        )
+
+        # 4. Whitespace-only CHRONOS_MODEL_BASE_URL falls through to CHRONOS_MODEL_MIRROR
+        self.assertEqual(
+            resolve_model_base_url(
+                {
+                    "CHRONOS_MODEL_BASE_URL": "   ",
+                    "CHRONOS_MODEL_MIRROR": "modelscope",
+                }
+            ),
+            (MODELSCOPE_BASE_URL, "modelscope", False),
+        )
+
+        # 5. Reject unsupported mirrors and unsafe base URLs
+        for bad_mirror in ("unknown", "gitee", "modelscope.cn", "../bad"):
+            with self.assertRaises(ValueError):
+                resolve_model_base_url({"CHRONOS_MODEL_MIRROR": bad_mirror})
+
+        for bad_url in (
+            "",
+            "   ",
+            "ftp://modelscope.cn/models/AtomGradIent",
+            "http://modelscope.cn/models/AtomGradIent",
+            "https://192.168.1.20/models",
+            "https://10.0.0.5/models",
+            "https://172.16.0.1/models",
+            "https://user:pass@modelscope.cn/models/AtomGradIent",
+            "https://modelscope.cn/models/AtomGradIent?token=1",
+            "https://modelscope.cn/models/AtomGradIent#frag",
+        ):
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for {bad_url!r}"):
+                validate_model_base_url(bad_url)
+
+    def test_loopback_custom_base_url_download_and_sha256_verification(self) -> None:
+        slug = "Custom-Test-Model-0.1B"
+        cfg_bytes = b'{"architectures":["TestModel"]}\n'
+        tok_bytes = b'{"version":"1.0"}\n'
+        cfg_sha = hashlib.sha256(cfg_bytes).hexdigest()
+        tok_sha = hashlib.sha256(tok_bytes).hexdigest()
+        manifest_doc = {
+            "schema": "chronos.v9.staged_model_manifest.v1",
+            "model_id": f"AtomGradient/{slug}",
+            "model_slug": slug,
+            "files": [
+                {"name": "config.json", "bytes": len(cfg_bytes), "sha256": cfg_sha},
+                {"name": "tokenizer.json", "bytes": len(tok_bytes), "sha256": tok_sha},
+            ],
+        }
+        mf_bytes = json.dumps(manifest_doc).encode("utf-8")
+
+        catalog = load_model_catalog()
+        shared_name = ""
+        shared_sha = ""
+        for val in catalog.values():
+            if isinstance(val, dict) and isinstance(val.get("filename"), str) and isinstance(val.get("sha256"), str):
+                shared_name = Path(val["filename"]).name
+                shared_sha = val["sha256"].strip().lower()
+                break
+
+        routes: dict[str, bytes] = {
+            f"/hub/{slug}/resolve/main/manifest.json": mf_bytes,
+            f"/hub/{slug}/resolve/main/config.json": cfg_bytes,
+            f"/hub/{slug}/resolve/main/tokenizer.json": tok_bytes,
+            f"/flat/{slug}/manifest.json": mf_bytes,
+            f"/flat/{slug}/config.json": cfg_bytes,
+            f"/flat/{slug}/tokenizer.json": tok_bytes,
+        }
+
+        class _MirrorHandler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                payload = routes.get(self.path)
+                if payload is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _MirrorHandler)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="test_office_mirror_") as tmp:
+                for sub_mode in ("hub", "flat"):
+                    cdir = Path(tmp) / sub_mode
+                    cdir.mkdir(parents=True, exist_ok=True)
+                    # Pre-populate companion if local cache has it so no external release pull is needed
+                    if shared_name:
+                        local_comp = Path.home() / ".cache" / "chronos" / "models" / shared_name
+                        if local_comp.is_file():
+                            shutil.copy2(local_comp, cdir / shared_name)
+                    ref = prepare_model_cache(
+                        f"AtomGradient/{slug}",
+                        cache_dir=cdir,
+                        use_default_local_caches=False,
+                        quiet=True,
+                        env={"CHRONOS_MODEL_BASE_URL": f"http://127.0.0.1:{port}/{sub_mode}"},
+                    )
+                    self.assertEqual(ref.verified_files["config.json"], cfg_sha)
+                    self.assertEqual(ref.verified_files["tokenizer.json"], tok_sha)
+                    if shared_sha and (cdir / shared_name).is_file():
+                        self.assertEqual(hashlib.sha256((cdir / shared_name).read_bytes()).hexdigest(), shared_sha)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            th.join(timeout=3.0)
+
+
 class TestPublicDocsContract(unittest.TestCase):
     def test_readme_length_bilingual_links_and_requirements(self) -> None:
         readme_en = REPO_ROOT / "README.md"
@@ -450,6 +611,27 @@ class TestPublicDocsContract(unittest.TestCase):
         self.assertIn("[English](README.md) | 简体中文", readme_zh.read_text(encoding="utf-8"))
         self.assertIn("English | [简体中文](CAMERA-STREAMING-GUIDE.zh-CN.md)", guide_en.read_text(encoding="utf-8"))
         self.assertIn("[English](CAMERA-STREAMING-GUIDE.md) | 简体中文", guide_zh.read_text(encoding="utf-8"))
+        for zh_doc in (readme_zh, guide_zh):
+            zh_text = zh_doc.read_text(encoding="utf-8")
+            self.assertIn("CHRONOS_MODEL_MIRROR=modelscope", zh_text)
+            self.assertIn("https://modelscope.cn/organization/AtomGradIent", zh_text)
+        for pub_doc in (readme_en, readme_zh, guide_en, guide_zh):
+            doc_text = pub_doc.read_text(encoding="utf-8")
+            for banned in (
+                ".v9rk",
+                ".v9ek",
+                "Plane A1",
+                "Plane A2",
+                "V9HX",
+                "V9CX",
+                "0x100",
+                "VSP1",
+                "Split-Prefill",
+                "ZERO_GATE",
+                "LOCAL_FOV",
+                "EXTERNAL_UNTRUSTED",
+            ):
+                self.assertNotIn(banned, doc_text, f"Banned internal codename {banned!r} in {pub_doc.name}")
 
         req_lines = {
             line.strip()

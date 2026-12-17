@@ -30,9 +30,10 @@ python3 office_hub.py --demo-stream --json
 python3 office_hub.py --demo-stream --model AtomGradient/Gemma-4-Chronos-E2B-4bit
 ```
 
-预先拉取模型（若本地 `~/.cache` 已有相同 SHA-256 的 `.safetensors` 权重分片，自动使用 `os.link` 硬链接复用以节省带宽）：
+预先拉取模型（若本地 `~/.cache` 已有相同 SHA-256 的 `.safetensors` 权重分片，自动使用 `os.link` 硬链接复用以节省带宽；中国大陆网络环境可先设置 `export CHRONOS_MODEL_MIRROR=modelscope` 切换至[魔搭 ModelScope 组织空间](https://modelscope.cn/organization/AtomGradIent)下载，亦支持通过 `CHRONOS_MODEL_BASE_URL` 指定自定义源）：
 
 ```bash
+# 中国大陆可选：export CHRONOS_MODEL_MIRROR=modelscope
 python3 scripts/fetch_models.py \
   --model AtomGradient/Qwen3.5-Chronos-0.8B-4bit \
   --cache-dir "$PWD/.models"

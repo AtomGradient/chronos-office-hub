@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 AtomGradient. All rights reserved.
-"""Anonymous Hugging Face model cache helper with verified local weight hard-linking."""
+"""Anonymous Hugging Face / ModelScope model cache helper with verified local weight hard-linking."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 import hashlib
 import json
 import os
@@ -10,6 +11,8 @@ from pathlib import Path
 import re
 import shutil
 from typing import Any
+import urllib.error
+import urllib.parse
 import urllib.request
 
 from chronos_learn import PretrainedModelRef, from_pretrained, load_model_catalog
@@ -17,8 +20,55 @@ from chronos_learn import hub as _chronos_hub
 
 DEFAULT_MODEL_ID = "AtomGradient/Qwen3.5-Chronos-0.8B-4bit"
 HF_BASE_URL = "https://huggingface.co/AtomGradient"
+MODELSCOPE_BASE_URL = "https://modelscope.cn/models/AtomGradIent"
 _SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$")
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+_SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9.-]+(?::[1-9][0-9]{0,4})?$")
+_LOOPBACK_HOST_RE = re.compile(r"^(?:127\.0\.0\.1|localhost)(?::[1-9][0-9]{0,4})?$")
+_PRIVATE_IPV4_RE = re.compile(
+    r"^(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+    r"|192\.168\.\d{1,3}\.\d{1,3}"
+    r"|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+    r"|169\.254\.\d{1,3}\.\d{1,3})$"
+)
+
+
+def validate_model_base_url(raw_url: str) -> str:
+    trimmed = str(raw_url).strip().rstrip("/")
+    if not trimmed or len(trimmed) > 512 or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in trimmed):
+        raise ValueError("CHRONOS_MODEL_BASE_URL must be a non-empty URL <= 512 chars")
+    parsed = urllib.parse.urlsplit(trimmed)
+    if parsed.username or parsed.password or "@" in parsed.netloc or parsed.query or parsed.fragment:
+        raise ValueError("CHRONOS_MODEL_BASE_URL must not contain credentials, query, or fragment")
+    hostname = (parsed.hostname or "").lower()
+    if not hostname or _PRIVATE_IPV4_RE.match(hostname):
+        raise ValueError("CHRONOS_MODEL_BASE_URL host is invalid or a private LAN IP")
+    if parsed.scheme == "https":
+        if not _SAFE_HOST_RE.match(parsed.netloc):
+            raise ValueError("CHRONOS_MODEL_BASE_URL has an invalid https host")
+        return trimmed
+    if parsed.scheme == "http":
+        if not _LOOPBACK_HOST_RE.match(parsed.netloc):
+            raise ValueError("http:// CHRONOS_MODEL_BASE_URL is only allowed for loopback (127.0.0.1 / localhost)")
+        return trimmed
+    raise ValueError("CHRONOS_MODEL_BASE_URL must use https:// or loopback http://")
+
+
+def resolve_model_base_url(env: Mapping[str, str] | None = None) -> tuple[str, str, bool]:
+    """Return `(base_url, source_label, is_custom_base_url)` from environment."""
+    env_map = os.environ if env is None else env
+    explicit_base = env_map.get("CHRONOS_MODEL_BASE_URL", "").strip()
+    if explicit_base:
+        return validate_model_base_url(explicit_base), "custom_base_url", True
+    raw_mirror = env_map.get("CHRONOS_MODEL_MIRROR", "").strip()
+    mirror = raw_mirror.lower() if raw_mirror else "huggingface"
+    if mirror == "huggingface":
+        return HF_BASE_URL, "huggingface", False
+    if mirror == "modelscope":
+        return MODELSCOPE_BASE_URL, "modelscope", False
+    raise ValueError(
+        f"Unsupported CHRONOS_MODEL_MIRROR={raw_mirror!r} (expected 'huggingface' or 'modelscope')"
+    )
 
 
 def sha256_file(path: Path) -> str:
@@ -153,7 +203,12 @@ def _find_matching_local_weight_shard(
     return None
 
 
-def _ensure_shared_release_companion(cache_root: Path) -> bool:
+def _ensure_shared_release_companion(
+    cache_root: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> bool:
+    env_map = os.environ if env is None else env
     catalog = load_model_catalog()
     shared_meta: dict[str, Any] | None = None
     for val in catalog.values():
@@ -168,7 +223,12 @@ def _ensure_shared_release_companion(cache_root: Path) -> bool:
     target = cache_root / filename
     if target.is_file() and not target.is_symlink() and sha256_file(target) == expected_sha:
         return False
-    release_base = str(getattr(_chronos_hub, "DEFAULT_RELEASE_BASE_URL", "")).rstrip("/")
+    explicit_rel = env_map.get("CHRONOS_RELEASE_BASE_URL", "").strip()
+    release_base = (
+        validate_model_base_url(explicit_rel)
+        if explicit_rel
+        else str(getattr(_chronos_hub, "DEFAULT_RELEASE_BASE_URL", "")).rstrip("/")
+    )
     if not release_base:
         return False
     url = f"{release_base}/{filename}"
@@ -187,8 +247,12 @@ def prepare_model_cache(
     reuse_weights_from: list[str | Path] | None = None,
     use_default_local_caches: bool = True,
     quiet: bool = False,
+    env: Mapping[str, str] | None = None,
 ) -> PretrainedModelRef:
     """Ensure `model_id_or_slug` is cached and SHA-256 verified under `cache_dir`."""
+    env_map = os.environ if env is None else env
+    base_url, mirror_source, is_custom_base = resolve_model_base_url(env_map)
+
     raw = model_id_or_slug.strip()
     slug = raw.split("/")[-1] if "/" in raw else raw
     if not _SLUG_RE.match(slug):
@@ -213,18 +277,30 @@ def prepare_model_cache(
         for std_dir in (
             Path.home() / ".cache" / "chronos" / "models",
             Path.home() / ".cache" / "huggingface" / "hub",
+            Path.home() / ".cache" / "modelscope" / "hub",
         ):
             resolved = std_dir.expanduser().resolve()
             if resolved != cache_root and resolved not in donors:
                 donors.append(resolved)
 
+    file_url_template = f"{base_url}/{slug}/resolve/main/{{filename}}"
     mf_dst = dest_dir / "manifest.json"
-    mf_url = f"{HF_BASE_URL}/{slug}/resolve/main/manifest.json"
+    mf_url = file_url_template.format(filename="manifest.json")
     need_manifest = not (mf_dst.is_file() and not mf_dst.is_symlink())
     if need_manifest:
         if not quiet:
-            print(f"[cache] Preparing model AtomGradient/{slug}")
-        _download_atomic(mf_url, mf_dst, timeout=60.0)
+            print(f"[cache] Preparing model AtomGradient/{slug} (source={mirror_source})")
+        try:
+            _download_atomic(mf_url, mf_dst, timeout=60.0)
+        except urllib.error.HTTPError as err:
+            err_code = err.code
+            err.close()
+            if is_custom_base and err_code == 404:
+                file_url_template = f"{base_url}/{slug}/{{filename}}"
+                mf_url = file_url_template.format(filename="manifest.json")
+                _download_atomic(mf_url, mf_dst, timeout=60.0)
+            else:
+                raise
 
     manifest = json.loads(mf_dst.read_text(encoding="utf-8"))
     entries = _parse_manifest_entries(manifest)
@@ -257,8 +333,18 @@ def prepare_model_cache(
                 raise RuntimeError(f"Linked shard failed SHA-256 check: {rel_name}")
             linked_count += 1
         else:
-            file_url = f"{HF_BASE_URL}/{slug}/resolve/main/{rel_name}"
-            _download_atomic(file_url, target, timeout=240.0)
+            file_url = file_url_template.format(filename=rel_name)
+            try:
+                _download_atomic(file_url, target, timeout=240.0)
+            except urllib.error.HTTPError as err:
+                err_code = err.code
+                err.close()
+                if is_custom_base and err_code == 404 and "/resolve/main/" in file_url_template:
+                    file_url_template = f"{base_url}/{slug}/{{filename}}"
+                    file_url = file_url_template.format(filename=rel_name)
+                    _download_atomic(file_url, target, timeout=240.0)
+                else:
+                    raise
             actual_sha = sha256_file(target)
             if actual_sha != expected_sha:
                 target.unlink(missing_ok=True)
@@ -267,19 +353,25 @@ def prepare_model_cache(
                 )
             downloaded_count += 1
 
-    if _ensure_shared_release_companion(cache_root):
+    if _ensure_shared_release_companion(cache_root, env=env_map):
         downloaded_count += 1
 
     if not quiet and (linked_count > 0 or downloaded_count > 0):
         print(
             f"[cache] Verified AtomGradient/{slug} "
-            f"(linked_local_shards={linked_count}, downloaded_files={downloaded_count})"
+            f"(source={mirror_source}, linked_local_shards={linked_count}, downloaded_files={downloaded_count})"
         )
+
+    child_env: dict[str, str] = {"CHRONOS_CACHE_DIR": str(cache_root)}
+    for fwd_key in ("CHRONOS_MODEL_BASE_URL", "CHRONOS_MODEL_MIRROR", "CHRONOS_RELEASE_BASE_URL"):
+        val = env_map.get(fwd_key, "").strip()
+        if val:
+            child_env[fwd_key] = val
 
     return from_pretrained(
         slug,
         cache_dir=cache_root,
         staging_dir=None,
         allow_network=True,
-        env={"CHRONOS_CACHE_DIR": str(cache_root)},
+        env=child_env,
     )

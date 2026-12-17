@@ -25,9 +25,10 @@ python3 -m unittest discover -s tests -v
 
 ### 2. 运行内置多机位回放（`--demo-stream`）
 
-自动回放三路示例机位（`desk_a`、`lobby`、`meeting_room`），首次运行匿名从 Hugging Face 拉取 `AtomGradient/Qwen3.5-Chronos-0.8B-4bit`（无需配置 `HF_TOKEN`），重新加载磁盘加密状态并验证跨机位物品位置保持与移动更新：
+自动回放三路示例机位（`desk_a`、`lobby`、`meeting_room`），首次运行匿名从 Hugging Face 拉取 `AtomGradient/Qwen3.5-Chronos-0.8B-4bit`（无需配置 `HF_TOKEN`；中国大陆网络环境可先执行 `export CHRONOS_MODEL_MIRROR=modelscope` 切换至[魔搭 ModelScope 镜像](https://modelscope.cn/organization/AtomGradIent)），重新加载磁盘加密状态并验证跨机位物品位置保持与移动更新：
 
 ```bash
+# 中国大陆可选：export CHRONOS_MODEL_MIRROR=modelscope
 python3 office_hub.py --demo-stream
 ```
 

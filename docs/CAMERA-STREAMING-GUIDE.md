@@ -30,7 +30,7 @@ python3 office_hub.py --demo-stream --json
 python3 office_hub.py --demo-stream --model AtomGradient/Gemma-4-Chronos-E2B-4bit
 ```
 
-Pre-fetch models (automatically hard-linking matching `.safetensors` shards from `~/.cache` via `os.link` to save bandwidth):
+Pre-fetch models (automatically hard-linking matching `.safetensors` shards from `~/.cache` via `os.link` to save bandwidth; in Mainland China, set `export CHRONOS_MODEL_MIRROR=modelscope` to pull from [ModelScope](https://modelscope.cn/organization/AtomGradIent), or set `CHRONOS_MODEL_BASE_URL` for a custom endpoint):
 
 ```bash
 python3 scripts/fetch_models.py \
@@ -182,7 +182,7 @@ chronos-office-hub/
 ├── office_hub_core/
 │   ├── demo_assets.py             # Built-in multi-camera scenario, PNG renderer, and CameraFrameStore
 │   ├── engine.py                  # Thread-safe SpatialMemoryHub over chronos-learn & chronos-infer 0.6.16
-│   ├── model_cache.py             # Anonymous HF model downloader with SHA-256 check & os.link cache reuse
+│   ├── model_cache.py             # Anonymous HF / ModelScope model downloader with SHA-256 check & os.link cache reuse
 │   ├── server.py                  # Local HTTP server & REST endpoints
 │   └── stream_worker.py           # Optional ffmpeg RTSP/video MJPEG frame sampler
 ├── configs/
