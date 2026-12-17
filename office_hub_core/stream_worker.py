@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 import shutil
 import subprocess
 import threading
@@ -148,8 +149,11 @@ class CameraStreamSupervisor:
 
     def _build_ffmpeg_cmd(self, ffmpeg_bin: str, spec: CameraStreamSpec) -> list[str]:
         cmd = [ffmpeg_bin, "-hide_banner", "-loglevel", "error"]
-        if spec.source_url.lower().startswith(("rtsp://", "rtsps://")):
+        src_low = spec.source_url.lower()
+        if src_low.startswith(("rtsp://", "rtsps://")):
             cmd.extend(["-fflags", "nobuffer", "-flags", "low_delay", "-rtsp_transport", "tcp"])
+        elif not src_low.startswith(("http://", "https://")) and Path(spec.source_url).expanduser().is_file():
+            cmd.extend(["-re", "-stream_loop", "-1"])
         cmd.extend(
             [
                 "-i",
@@ -160,9 +164,9 @@ class CameraStreamSupervisor:
                 "-q:v",
                 "3",
                 "-f",
-                "image2pipe",
-                "-vcodec",
                 "mjpeg",
+                "-flush_packets",
+                "1",
                 "-",
             ]
         )
@@ -179,6 +183,7 @@ class CameraStreamSupervisor:
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
+                    bufsize=0,
                 )
                 with self._procs_lock:
                     self._procs[spec.camera_id] = proc
@@ -211,6 +216,11 @@ class CameraStreamSupervisor:
                     self._procs.pop(spec.camera_id, None)
                 if proc is not None:
                     self._terminate_proc(proc)
+                    if proc.stdout is not None:
+                        try:
+                            proc.stdout.close()
+                        except Exception:
+                            pass
             if not self._stop_evt.is_set():
                 self._stop_evt.wait(2.0)
 

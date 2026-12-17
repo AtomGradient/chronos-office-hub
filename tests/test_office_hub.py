@@ -8,19 +8,26 @@ import http.client
 import io
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 import office_hub
 from office_hub_core import (
     CameraFrameStore,
+    DEMO_CAMERAS,
+    DEMO_STREAM_STEPS,
     SpatialMemoryHub,
     create_office_http_server,
     render_demo_png,
 )
 from office_hub_core.demo_assets import MAX_FRAME_BYTES, inspect_image_bytes, validate_camera_id
 from office_hub_core.stream_worker import (
+    CameraStreamSpec,
+    CameraStreamSupervisor,
     extract_mjpeg_frames,
     parse_camera_cli_spec,
     validate_stream_source,
@@ -91,6 +98,54 @@ class TestCameraFramesAndStreams(unittest.TestCase):
         self.assertEqual(spec.camera_id, "cam_lobby")
         self.assertEqual(spec.location, "lobby")
 
+    def test_live_ffmpeg_mp4_stream_delivery_and_clean_stop(self) -> None:
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if not ffmpeg_bin:
+            return
+        with tempfile.TemporaryDirectory(prefix="test_office_ffmpeg_") as tmp:
+            mp4_path = Path(tmp) / "synthetic_walkthrough.mp4"
+            subprocess.run(
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc=duration=4:size=320x180:rate=10",
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(mp4_path),
+                ],
+                check=True,
+            )
+            with SpatialMemoryHub(state_dir=Path(tmp) / "state", learn_only=True) as hub:
+                spec = CameraStreamSpec(
+                    camera_id="cam_lobby",
+                    source_url=str(mp4_path),
+                    location="lobby",
+                    label="Lobby Walkthrough",
+                    sample_fps=1.0,
+                )
+                sup = CameraStreamSupervisor(hub, [spec])
+                with sup:
+                    deadline = time.monotonic() + 3.5
+                    cam_meta = None
+                    while time.monotonic() < deadline:
+                        cams = hub.frames.list_cameras()
+                        if cams and cams[0]["has_frame"]:
+                            cam_meta = cams[0]
+                            break
+                        time.sleep(0.1)
+                    self.assertIsNotNone(cam_meta, "Expected first live JPEG frame within 3.5s")
+                    assert cam_meta is not None
+                    self.assertGreaterEqual(cam_meta["sequence"], 1)
+                    self.assertEqual(cam_meta["location"], "lobby")
+                    self.assertFalse(cam_meta["disconnected"])
+                self.assertEqual(len(sup._procs), 0)
+
 
 class TestSpatialMemoryAndHTTPServer(unittest.TestCase):
     def test_demo_stream_learn_only_persistence_and_checks(self) -> None:
@@ -116,6 +171,66 @@ class TestSpatialMemoryAndHTTPServer(unittest.TestCase):
         self.assertGreater(report["persisted_generation_id"], 0)
         self.assertEqual(len(report["checks"]), 3)
         self.assertTrue(all(c["passed"] for c in report["checks"]))
+
+    def test_multi_object_same_room_cross_camera_relocation_and_locus_normalization(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test_office_spatial_") as tmp:
+            with SpatialMemoryHub(state_dir=Path(tmp) / "state", learn_only=True) as hub:
+                for cam in DEMO_CAMERAS:
+                    hub.register_camera(cam["camera_id"], location=cam["location"], label=cam["label"])
+                for step in DEMO_STREAM_STEPS:
+                    cid = step["camera_id"]
+                    png = (
+                        render_demo_png(step["banner"], step["caption"], accent_rgb=tuple(step["accent_rgb"]))
+                        if cid
+                        else None
+                    )
+                    hub.observe_event(
+                        step["text"],
+                        camera_id=cid,
+                        location=step["location"],
+                        topic=step["topic"],
+                        source=step["source"],
+                        trust_level=step["trust_level"],
+                        scope=step["scope"],
+                        observation_type=step["observation_type"],
+                        timestamp=step["timestamp"],
+                        frame_bytes=png,
+                    )
+                # Registered camera locations must remain intact after demo steps
+                cam_locs = {c["camera_id"]: c["location"] for c in hub.frames.list_cameras()}
+                self.assertEqual(
+                    cam_locs,
+                    {
+                        "cam_desk_a": "desk_a",
+                        "cam_lobby": "lobby",
+                        "cam_meeting_room": "meeting_room",
+                    },
+                )
+
+                # Adding a second distinct object in desk_a must not overwrite pelican_case_19
+                hub.observe_event(
+                    "Digital Oscilloscope 88 is calibrated on Desk A.",
+                    camera_id="cam_desk_a",
+                    location="desk_a",
+                    topic="oscilloscope_88",
+                    scope="workspace",
+                    trust_level="verified",
+                )
+                a_case = hub.ask("Where is Red Pelican Case 19 located?")
+                a_scope = hub.ask("Where is Digital Oscilloscope 88?")
+                self.assertIn("desk a", a_case["answer"].lower())
+                self.assertIn("desk a", a_scope["answer"].lower())
+                self.assertNotIn("Routed Capsule]", a_case["memory_context"])
+
+                # Locations with leading digits, spaces, or non-ASCII text must normalize cleanly
+                for tricky_loc in ("302", "Meeting Room 302", "前台大厅"):
+                    rec = hub.observe_event(
+                        f"Sensor ping at {tricky_loc}.",
+                        location=tricky_loc,
+                        scope="workspace",
+                        trust_level="verified",
+                    )
+                    self.assertTrue(rec["ok"])
 
     def test_encrypted_bundle_export_import_and_wrong_passphrase_rejection(self) -> None:
         with tempfile.TemporaryDirectory(prefix="test_office_bundle_") as tmp:
@@ -252,6 +367,40 @@ class TestSpatialMemoryAndHTTPServer(unittest.TestCase):
                     self.assertEqual(resp.status, 413)
                     resp.read()
                     conn.close()
+
+                    # Null optional fields succeed with defaults; invalid types/camera_id return 400 (never 500)
+                    null_opts = json.dumps(
+                        {"question": "Where is Master Keycard 77?", "max_memories": None, "max_new_tokens": None}
+                    ).encode("utf-8")
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    conn.request(
+                        "POST",
+                        "/api/v1/ask",
+                        body=null_opts,
+                        headers={"Content-Type": "application/json", "Content-Length": str(len(null_opts))},
+                    )
+                    resp = conn.getresponse()
+                    self.assertEqual(resp.status, 200)
+                    resp.read()
+                    conn.close()
+
+                    for bad_path, bad_obj in (
+                        ("/api/v1/ask", {"question": "Where?", "max_memories": True}),
+                        ("/api/v1/ask", {"question": "Where?", "camera_id": "../bad"}),
+                        ("/api/v1/observe", {"text": "Note", "camera_id": 123}),
+                    ):
+                        raw_bad = json.dumps(bad_obj).encode("utf-8")
+                        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                        conn.request(
+                            "POST",
+                            bad_path,
+                            body=raw_bad,
+                            headers={"Content-Type": "application/json", "Content-Length": str(len(raw_bad))},
+                        )
+                        resp = conn.getresponse()
+                        self.assertEqual(resp.status, 400, msg=f"Expected 400 for {bad_path} {bad_obj}")
+                        resp.read()
+                        conn.close()
 
                     # 4. Concurrent spatial queries
                     def _query_once(_idx: int) -> str:

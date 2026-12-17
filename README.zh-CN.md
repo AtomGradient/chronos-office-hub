@@ -17,6 +17,8 @@
 ```bash
 git clone https://github.com/AtomGradient/chronos-office-hub.git
 cd chronos-office-hub
+python3 -m venv .venv 2>/dev/null || uv venv --clear --seed .venv
+source .venv/bin/activate
 python3 -m pip install chronos-learn==0.6.16 chronos-infer==0.6.16
 python3 -m unittest discover -s tests -v
 ```

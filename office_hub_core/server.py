@@ -39,6 +39,30 @@ def _has_unsafe_path(raw_target: str) -> bool:
     return any(p in (".", "..") for p in parts)
 
 
+def _opt_str(obj: dict[str, Any], key: str, default: str = "") -> str:
+    val = obj.get(key)
+    if val is None:
+        return default
+    if not isinstance(val, str):
+        raise ValueError(f"Field {key!r} must be a string")
+    return val
+
+
+def _opt_int(obj: dict[str, Any], key: str, default: int) -> int:
+    val = obj.get(key)
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        raise ValueError(f"Field {key!r} must be an integer")
+    if isinstance(val, int):
+        return val
+    if isinstance(val, str):
+        s = val.strip()
+        if s and (s.isdigit() or (s[0] in "+-" and s[1:].isdigit())):
+            return int(s)
+    raise ValueError(f"Field {key!r} must be an integer")
+
+
 def create_office_http_server(
     hub: SpatialMemoryHub,
     *,
@@ -183,16 +207,18 @@ def create_office_http_server(
             try:
                 if path == "/api/v1/observe":
                     obj = self._read_json_object()
+                    raw_cid = _opt_str(obj, "camera_id")
+                    raw_ts = _opt_str(obj, "timestamp")
                     res = hub.observe_event(
-                        str(obj.get("text") or ""),
-                        camera_id=str(obj["camera_id"]) if obj.get("camera_id") else None,
-                        location=str(obj.get("location") or ""),
-                        topic=str(obj.get("topic") or ""),
-                        source=str(obj.get("source") or ""),
+                        _opt_str(obj, "text"),
+                        camera_id=raw_cid if raw_cid else None,
+                        location=_opt_str(obj, "location"),
+                        topic=_opt_str(obj, "topic"),
+                        source=_opt_str(obj, "source"),
                         trust_level=obj.get("trust_level"),
                         scope=obj.get("scope"),
                         observation_type=obj.get("observation_type"),
-                        timestamp=str(obj["timestamp"]) if obj.get("timestamp") else None,
+                        timestamp=raw_ts if raw_ts else None,
                     )
                     self._send_json(200, res)
                     return
@@ -234,11 +260,12 @@ def create_office_http_server(
 
                 if path == "/api/v1/ask":
                     obj = self._read_json_object()
+                    raw_cid = _opt_str(obj, "camera_id")
                     res = hub.ask(
-                        str(obj.get("question") or ""),
-                        max_memories=int(obj.get("max_memories", 4)),
-                        max_new_tokens=int(obj.get("max_new_tokens", 96)),
-                        camera_id=str(obj["camera_id"]) if obj.get("camera_id") else None,
+                        _opt_str(obj, "question"),
+                        max_memories=_opt_int(obj, "max_memories", 4),
+                        max_new_tokens=_opt_int(obj, "max_new_tokens", 96),
+                        camera_id=raw_cid if raw_cid else None,
                     )
                     self._send_json(200, res)
                     return

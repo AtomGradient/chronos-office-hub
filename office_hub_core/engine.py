@@ -5,9 +5,11 @@ from __future__ import annotations
 
 from collections import deque
 from datetime import datetime, timezone
+import hashlib
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -41,6 +43,9 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+_CLEAN_LOCUS_SEG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,34}[A-Za-z0-9]$|^[A-Za-z0-9]$")
+
+
 def _clean_model_answer(raw_text: str) -> str:
     text = raw_text or ""
     for open_tag, close_tag in (
@@ -57,6 +62,57 @@ def _clean_model_answer(raw_text: str) -> str:
         if idx != -1:
             text = text[:idx]
     return text.strip()
+
+
+def _clean_memory_capsule(raw_capsule: str) -> str:
+    text = (raw_capsule or "").strip()
+    if not text:
+        return ""
+    text = re.sub(r"^\[Chronos\s+V\d+\s+Routed\s+Capsule\]", "[Matched Spatial Memories]", text)
+    text = re.sub(r"\[scope:[A-Za-z0-9_|=.-]+\]\s*", "", text)
+    return text.strip()
+
+
+def _validate_meta_field(raw: str, field_name: str, *, max_len: int = 256) -> str:
+    clean = (raw or "").strip()
+    if len(clean) > max_len:
+        raise ValueError(f"{field_name} exceeds {max_len} characters")
+    for ch in clean:
+        if ord(ch) < 0x20 or ord(ch) == 0x7F:
+            raise ValueError(f"{field_name} must not contain control characters")
+    return clean
+
+
+def _slugify_locus_segment(raw: str, fallback: str) -> str:
+    clean = (raw or "").strip()
+    if not clean:
+        return fallback
+    if _CLEAN_LOCUS_SEG_RE.match(clean):
+        return clean
+    ascii_part = re.sub(r"[^A-Za-z0-9]+", "_", clean).strip("_")[:22].lower()
+    digest8 = hashlib.sha256(clean.encode("utf-8")).hexdigest()[:8]
+    return f"{ascii_part}_{digest8}" if ascii_part else f"k_{digest8}"
+
+
+def _build_spatial_locus(
+    scope_int: int,
+    *,
+    location: str,
+    explicit_topic: str,
+) -> str | None:
+    if scope_int == SCOPE_UNSPECIFIED:
+        return None
+    if scope_int == SCOPE_CAMERA_VIEW:
+        loc_seg = _slugify_locus_segment(location, "camera")
+        if explicit_topic:
+            top_seg = _slugify_locus_segment(explicit_topic, "obs")
+            return f"view/{loc_seg}/{top_seg}"
+        return f"view/{loc_seg}"
+    if explicit_topic:
+        top_seg = _slugify_locus_segment(explicit_topic, "item")
+        return f"item/{top_seg}"
+    loc_seg = _slugify_locus_segment(location, "workspace")
+    return f"room/{loc_seg}"
 
 
 def _parse_trust_level(raw: str | int | None, *, has_camera: bool) -> int:
@@ -161,6 +217,10 @@ class SpatialMemoryHub:
 
         vlm_sess: VLMSession | None = None
         if vlm_model_id:
+            if sys.platform != "darwin":
+                raise RuntimeError(
+                    "--vlm-model direct camera frame analysis requires macOS Apple Silicon (Metal) in Chronos 0.6.16."
+                )
             vlm_ref = prepare_model_cache(
                 vlm_model_id.strip(),
                 cache_dir=cache_dir,
@@ -274,18 +334,33 @@ class SpatialMemoryHub:
             raise ValueError("Observation text must be 1..8192 UTF-8 chars without NUL")
 
         cid = validate_camera_id(camera_id) if camera_id else None
+        clean_location = _validate_meta_field(location, "location", max_len=128)
+        clean_topic = _validate_meta_field(topic, "topic", max_len=128)
+        clean_source = _validate_meta_field(source, "source", max_len=128)
+        clean_ts = _validate_meta_field(timestamp or "", "timestamp", max_len=64)
+
         frame_meta: dict[str, Any] | None = None
         if cid is not None and frame_bytes is not None:
-            frame_meta = self.frames.update_frame(cid, frame_bytes, location=location)
+            frame_meta = self.frames.update_frame(cid, frame_bytes, location=clean_location)
+        existing_cam = self.frames.get_camera(cid) if (cid is not None and frame_meta is None) else frame_meta
 
-        eff_location = (location or (frame_meta["location"] if frame_meta else "") or (cid or "")).strip()
-        eff_source = (source or (f"camera:{cid}" if cid else "office_operator")).strip()
-        eff_topic = (topic or eff_location or "workspace").strip()
+        eff_location = (
+            clean_location
+            or (existing_cam["location"] if existing_cam else "")
+            or (cid or "")
+        ).strip()
+        eff_source = (clean_source or (f"camera:{cid}" if cid else "office_operator")).strip()
+        eff_topic = (clean_topic or eff_location or "workspace").strip()
         has_cam = cid is not None
         sk_int = _parse_trust_level(trust_level, has_camera=has_cam)
         scope_int = _parse_scope(scope, has_camera=has_cam)
         obs_int = _parse_observation_type(observation_type, scope_int=scope_int)
-        obs_ts = (timestamp or _utc_now_iso()).strip()
+        obs_ts = clean_ts or _utc_now_iso()
+        locus_key = _build_spatial_locus(
+            scope_int,
+            location=eff_location,
+            explicit_topic=clean_topic,
+        )
 
         with self._lock:
             self._ensure_open()
@@ -300,7 +375,7 @@ class SpatialMemoryHub:
                 observed_at_utc=obs_ts,
                 observation_kind=obs_int,
                 spatial_scope=scope_int,
-                spatial_locus=eff_location if eff_location else None,
+                spatial_locus=locus_key,
             )
             saved_gen = 0
             if self._state_dir is not None and self._memory is not None:
@@ -340,21 +415,24 @@ class SpatialMemoryHub:
         analyze_with_vlm: bool = True,
     ) -> dict[str, Any]:
         cid = validate_camera_id(camera_id)
+        clean_location = _validate_meta_field(location, "location", max_len=128)
+        clean_label = _validate_meta_field(label, "label", max_len=128)
+        clean_topic = _validate_meta_field(topic, "topic", max_len=128)
         frame_meta = self.frames.update_frame(
             cid,
             image_bytes,
-            location=location,
-            label=label,
+            location=clean_location,
+            label=clean_label,
         )
         eff_location = frame_meta["location"]
-        eff_topic = (topic or eff_location or cid).strip()
+        eff_topic = (clean_topic or eff_location or cid).strip()
 
         if caption.strip():
             obs = self.observe_event(
                 caption.strip(),
                 camera_id=cid,
                 location=eff_location,
-                topic=eff_topic,
+                topic=clean_topic,
                 source=f"camera:{cid}",
                 trust_level="camera",
                 scope="workspace",
@@ -363,6 +441,14 @@ class SpatialMemoryHub:
             return {"ok": True, "frame": frame_meta, "observation": obs}
 
         if analyze_with_vlm and self._vlm is not None and self._memory is not None:
+            vlm_locus = (
+                _build_spatial_locus(
+                    SCOPE_CAMERA_VIEW,
+                    location=eff_location,
+                    explicit_topic=clean_topic,
+                )
+                or f"view/{_slugify_locus_segment(eff_location, 'camera')}"
+            )
             suffix = ".png" if frame_meta["mime_type"] == "image/png" else ".jpg"
             with self._lock:
                 self._ensure_open()
@@ -377,7 +463,7 @@ class SpatialMemoryHub:
                         self._vlm,
                         prompt=prompt,
                         topic=eff_topic,
-                        spatial_locus=eff_location,
+                        spatial_locus=vlm_locus,
                         image_path=tmp_path,
                         source=f"camera:{cid}",
                         max_new_tokens=64,
@@ -419,6 +505,7 @@ class SpatialMemoryHub:
         clean_q = (question or "").strip()
         if not clean_q or "\x00" in clean_q or len(clean_q) > 2048:
             raise ValueError("Question must be 1..2048 UTF-8 chars without NUL")
+        cid = validate_camera_id(camera_id) if camera_id else None
         slots_cap = max(1, min(16, int(max_memories)))
         tok_cap = max(8, min(512, int(max_new_tokens)))
 
@@ -426,8 +513,8 @@ class SpatialMemoryHub:
             self._ensure_open()
             t0 = time.perf_counter()
 
-            if camera_id and self._vlm is not None and self._memory is not None:
-                got = self.frames.get_frame(camera_id)
+            if cid and self._vlm is not None and self._memory is not None:
+                got = self.frames.get_frame(cid)
                 if got is not None:
                     img_bytes, fmeta = got
                     suffix = ".png" if fmeta["mime_type"] == "image/png" else ".jpg"
@@ -452,7 +539,7 @@ class SpatialMemoryHub:
                         "question": clean_q,
                         "answer": _clean_model_answer(vres.vlm_output.text),
                         "matched_memories": int(vres.routed_slot_count),
-                        "memory_context": vres.capsule.strip(),
+                        "memory_context": _clean_memory_capsule(vres.capsule),
                         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
                     }
                     self._last_qa = result
@@ -469,7 +556,7 @@ class SpatialMemoryHub:
                     "question": clean_q,
                     "answer": _clean_model_answer(reply.answer),
                     "matched_memories": int(reply.routed_slot_count),
-                    "memory_context": reply.capsule.strip(),
+                    "memory_context": _clean_memory_capsule(reply.capsule),
                     "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
                 }
                 self._last_qa = result
@@ -480,9 +567,9 @@ class SpatialMemoryHub:
             result = {
                 "ok": True,
                 "question": clean_q,
-                "answer": mem_ans.answer,
+                "answer": _clean_memory_capsule(mem_ans.answer),
                 "matched_memories": int(mem_ans.routed_slot_count),
-                "memory_context": mem_ans.capsule.strip(),
+                "memory_context": _clean_memory_capsule(mem_ans.capsule),
                 "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             }
             self._last_qa = result

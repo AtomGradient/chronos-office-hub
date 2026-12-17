@@ -86,7 +86,7 @@ DEMO_STREAM_STEPS: tuple[dict[str, Any], ...] = (
     {
         "step": 2,
         "camera_id": "cam_lobby",
-        "location": "office_floor",
+        "location": "lobby",
         "source": "camera:lobby",
         "timestamp": "2026-12-17T09:05:00Z",
         "topic": "visitor_badge_4082",
@@ -116,7 +116,7 @@ DEMO_STREAM_STEPS: tuple[dict[str, Any], ...] = (
     {
         "step": 4,
         "camera_id": "cam_meeting_room",
-        "location": "office_floor",
+        "location": "meeting_room",
         "source": "camera:meeting_room",
         "timestamp": "2026-12-17T09:18:00Z",
         "topic": "visitor_badge_4082",
@@ -410,6 +410,14 @@ class CameraFrameStore:
             rec = self._cameras.get(cid)
             if rec is not None:
                 rec.disconnected = True
+
+    def get_camera(self, camera_id: str) -> dict[str, Any] | None:
+        cid = validate_camera_id(camera_id)
+        with self._lock:
+            rec = self._cameras.get(cid)
+            if rec is None:
+                return None
+            return self._snapshot_meta_locked(rec)
 
     def get_frame(self, camera_id: str) -> tuple[bytes, dict[str, Any]] | None:
         cid = validate_camera_id(camera_id)
