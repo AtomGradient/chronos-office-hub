@@ -4,19 +4,19 @@ English | [简体中文](README.zh-CN.md)
 
 A multi-camera spatial memory hub built on [Chronos SDK 0.6.17](https://github.com/AtomGradient/chronos-kit) (`chronos-learn==0.6.17` and `chronos-infer==0.6.17`). It binds camera feeds to named locations (`lobby`, `meeting_room`, `desk_a`), preserves object locations when items move outside an individual camera's view, blocks untrusted external feeds from overwriting verified observations, and answers spatial questions locally across Qwen3.5 and Gemma-4 models (including native Apple Metal `Qwen3.5` / `Gemma-4 VLM` and `OpenVINO VLM`).
 
-## Live Deployment & Web Console Gallery
+## Live Deployment & Large-Screen TV Observatory
 
 ### 1. Multi-Camera Spatial Brain Canvas & 2D RF Radar
 ![Multi-Camera Spatial Brain Canvas](assets/screenshots/01-spatial-brain-canvas-live.png)
 
-### 2. Large-Screen TV Observatory & Local Web Q&A Console
-| Large-Screen TV Spatial Observatory (`/tv`) | Local Web Console & Untrusted Feed Isolation |
-| :---: | :---: |
-| ![TV Three-Screen Spatial Observatory](assets/screenshots/02-tv-3screen-observatory.png) | ![Office Hub Web Console](assets/screenshots/03-office-hub-demo-stream-web.png) |
+### 2. Three-Mode Large-Screen TV Spatial Observatory (`/tv`)
+| Spatial Overview & RF Radar | Neural Memory Topology | Advanced Multi-Device Matrix |
+| :---: | :---: | :---: |
+| ![TV Spatial Overview](assets/screenshots/02-tv-mode1-spatial-overview.png) | ![TV Neural Topology](assets/screenshots/03-tv-mode2-neural-topology.png) | ![TV Advanced Observatory](assets/screenshots/04-tv-mode3-advanced-observatory.png) |
 
 ## Requirements
 
-- macOS 14.0+ on Apple Silicon (`M1`–`M4`), Linux (`x86_64` / `arm64`), or Windows 11 (`x86_64`)
+- macOS 14.0+ on Apple M-series chips, Linux (`x86_64` / `arm64`), or Windows 11 (`x86_64`)
 - Python 3.10+
 - Optional: `ffmpeg` and [`go2rtc`](https://github.com/AlexxIT/go2rtc) for live webcam, `.mp4`, or RTSP/ONVIF security camera streams
 

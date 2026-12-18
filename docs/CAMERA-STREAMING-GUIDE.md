@@ -42,10 +42,10 @@ python3 scripts/fetch_models.py \
 
 ## Stage 1: Zero-Purchase Hardware (Laptop Webcam, Local `.mp4`, or Spare Phone)
 
-Start the local hub first (in Chronos `0.6.17`, pass `--vlm-model` to run direct image-to-memory analysis on incoming JPEG/PNG frames using `Qwen3.5 VLM` or `Gemma-4 VLM` on macOS Apple Metal, or `OpenVINO VLM` on Linux and Windows `x86_64`):
+Start the local hub first (in Chronos `0.6.17`, pass `--vlm-model` to run direct image-to-memory analysis on incoming JPEG/PNG frames using `Qwen3.5 VLM` or `Gemma-4 VLM` on macOS with Apple M-series chips, or `OpenVINO VLM` on Linux and Windows `x86_64`):
 
 ```bash
-# macOS Apple Silicon (Qwen3.5 VLM or Gemma-4 VLM on Apple Metal)
+# macOS on Apple M-series chips (Qwen3.5 VLM or Gemma-4 VLM on Apple Metal)
 python3 office_hub.py --serve --port 8091 \
   --model AtomGradient/Qwen3.5-Chronos-0.8B-4bit \
   --vlm-model AtomGradient/Gemma-4-Chronos-E2B-VLM-4bit
@@ -58,10 +58,6 @@ python3 office_hub.py --serve --port 8091 \
 # Language + spatial memory hub on any platform (no VLM loaded)
 python3 office_hub.py --serve --port 8091
 ```
-
-Open `http://127.0.0.1:8091/` in a browser to inspect camera snapshots, spatial memory Q&A, and untrusted input isolation:
-
-![Office Hub Web Console](../assets/screenshots/03-office-hub-demo-stream-web.png)
 
 ### Option 1A: Stream a Local `.mp4` Video File (`ffmpeg` One-Liner)
 

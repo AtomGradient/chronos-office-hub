@@ -43,10 +43,10 @@ python3 scripts/fetch_models.py \
 
 ## 第 1 阶：零采购硬件接入（电脑自带摄像头 / 本地 `.mp4` / 闲置手机）
 
-先启动本地服务（Chronos `0.6.17` 支持通过 `--vlm-model` 对传入的 JPEG/PNG 画面直接执行本地视觉分析与空间入账：macOS Apple Silicon 原生支持 `Qwen3.5 VLM` 与 `Gemma-4 VLM`，Linux 与 Windows `x86_64` 原生支持 `OpenVINO VLM`）：
+先启动本地服务（Chronos `0.6.17` 支持通过 `--vlm-model` 对传入的 JPEG/PNG 画面直接执行本地视觉分析与空间入账：macOS（Apple M 系列芯片）原生支持 `Qwen3.5 VLM` 与 `Gemma-4 VLM`，Linux 与 Windows `x86_64` 原生支持 `OpenVINO VLM`）：
 
 ```bash
-# macOS Apple Silicon（Apple Metal 原生 Qwen3.5 VLM 或 Gemma-4 VLM）
+# macOS（Apple M 系列芯片，Apple Metal 原生 Qwen3.5 VLM 或 Gemma-4 VLM）
 python3 office_hub.py --serve --port 8091 \
   --model AtomGradient/Qwen3.5-Chronos-0.8B-4bit \
   --vlm-model AtomGradient/Gemma-4-Chronos-E2B-VLM-4bit
@@ -59,10 +59,6 @@ python3 office_hub.py --serve --port 8091 \
 # 任意平台仅启动语言模型 + 空间记忆服务
 python3 office_hub.py --serve --port 8091
 ```
-
-在浏览器打开 `http://127.0.0.1:8091/` 即可查看多机位快照、空间记忆问答与不可信外部输入隔离效果：
-
-![Office Hub 网页控制台](../assets/screenshots/03-office-hub-demo-stream-web.png)
 
 ### 方式 1A：本地 `.mp4` 视频文件一行接入
 

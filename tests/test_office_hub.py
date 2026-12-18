@@ -634,8 +634,13 @@ class TestPublicDocsContract(unittest.TestCase):
                 "LOCAL_FOV",
                 "EXTERNAL_UNTRUSTED",
                 "H/C ⊥ E_m",
+                "M1–M4",
+                "M1-M4",
+                "M1–M6",
+                "M1-M6",
+                "03-office-hub-demo-stream-web.png",
             ):
-                self.assertNotIn(banned, doc_text, f"Banned internal codename {banned!r} in {pub_doc.name}")
+                self.assertNotIn(banned, doc_text, f"Banned internal codename or outdated string {banned!r} in {pub_doc.name}")
             self.assertIsNone(
                 re.search(r"/Users/[A-Za-z0-9._-]+", doc_text),
                 f"Host user path leaked in {pub_doc.name}",
@@ -657,11 +662,15 @@ class TestPublicDocsContract(unittest.TestCase):
 
         expected_shots = (
             "assets/screenshots/01-spatial-brain-canvas-live.png",
-            "assets/screenshots/02-tv-3screen-observatory.png",
-            "assets/screenshots/03-office-hub-demo-stream-web.png",
+            "assets/screenshots/02-tv-mode1-spatial-overview.png",
+            "assets/screenshots/03-tv-mode2-neural-topology.png",
+            "assets/screenshots/04-tv-mode3-advanced-observatory.png",
         )
+        self.assertFalse((REPO_ROOT / "assets/screenshots/03-office-hub-demo-stream-web.png").exists())
         en_text = readme_en.read_text(encoding="utf-8")
         zh_text = readme_zh.read_text(encoding="utf-8")
+        self.assertIn("Apple M-series chips", en_text)
+        self.assertIn("Apple M 系列芯片", zh_text)
         for rel_shot in expected_shots:
             self.assertIn(rel_shot, en_text)
             self.assertIn(rel_shot, zh_text)

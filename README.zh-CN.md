@@ -4,19 +4,19 @@
 
 基于 [Chronos SDK 0.6.17](https://github.com/AtomGradient/chronos-kit)（PyPI `chronos-learn==0.6.17` 与 `chronos-infer==0.6.17`）构建的多机位空间记忆中枢示例。将多个摄像头画面绑定至具体空间位置（如 `lobby`、`meeting_room`、`desk_a`），在物品移出单路镜头视野时保留其历史位置记录，隔离外部不可信输入，并在本地回答空间位置问题（`0.6.17` 同时支持 Apple Metal 原生 `Qwen3.5` / `Gemma-4 VLM` 与 Linux/Windows `OpenVINO VLM`）。
 
-## 实机部署与网页控制台图集
+## 实机部署与电视大屏空间观测台图集
 
 ### 1. 多机位空间记忆中枢画布与 2D 射频层析雷达
 ![多机位空间记忆中枢画布](assets/screenshots/01-spatial-brain-canvas-live.png)
 
-### 2. 电视大屏空间观测台与本地网页问答控制台
-| 电视三屏空间观测台（`/tv`） | 本地网页控制台与不可信输入隔离 |
-| :---: | :---: |
-| ![电视三屏空间观测台](assets/screenshots/02-tv-3screen-observatory.png) | ![Office Hub 网页控制台](assets/screenshots/03-office-hub-demo-stream-web.png) |
+### 2. 电视大屏三模式空间观测台（`/tv`）
+| 空间全局鸟瞰与射频层析 | 神经拓扑与跨端接力 | 高级多端协同推理矩阵 |
+| :---: | :---: | :---: |
+| ![电视空间全局鸟瞰](assets/screenshots/02-tv-mode1-spatial-overview.png) | ![电视神经拓扑](assets/screenshots/03-tv-mode2-neural-topology.png) | ![电视高级观测台](assets/screenshots/04-tv-mode3-advanced-observatory.png) |
 
 ## 环境要求
 
-- macOS 14.0+（Apple Silicon `M1`–`M4`）、Linux（`x86_64` / `arm64`）或 Windows 11（`x86_64`）
+- macOS 14.0+（Apple M 系列芯片）、Linux（`x86_64` / `arm64`）或 Windows 11（`x86_64`）
 - Python 3.10+
 - 可选：`ffmpeg` 与 [`go2rtc`](https://github.com/AlexxIT/go2rtc)（用于接入电脑摄像头、本地 `.mp4` 或多路 RTSP/ONVIF 安防摄像头）
 
