@@ -4,6 +4,16 @@
 
 基于 [Chronos SDK 0.6.17](https://github.com/AtomGradient/chronos-kit)（PyPI `chronos-learn==0.6.17` 与 `chronos-infer==0.6.17`）构建的多机位空间记忆中枢示例。将多个摄像头画面绑定至具体空间位置（如 `lobby`、`meeting_room`、`desk_a`），在物品移出单路镜头视野时保留其历史位置记录，隔离外部不可信输入，并在本地回答空间位置问题（`0.6.17` 同时支持 Apple Metal 原生 `Qwen3.5` / `Gemma-4 VLM` 与 Linux/Windows `OpenVINO VLM`）。
 
+## 实机部署与网页控制台图集
+
+### 1. 多机位空间记忆中枢画布与 2D 射频层析雷达
+![多机位空间记忆中枢画布](assets/screenshots/01-spatial-brain-canvas-live.png)
+
+### 2. 电视大屏空间观测台与本地网页问答控制台
+| 电视三屏空间观测台（`/tv`） | 本地网页控制台与不可信输入隔离 |
+| :---: | :---: |
+| ![电视三屏空间观测台](assets/screenshots/02-tv-3screen-observatory.png) | ![Office Hub 网页控制台](assets/screenshots/03-office-hub-demo-stream-web.png) |
+
 ## 环境要求
 
 - macOS 14.0+（Apple Silicon `M1`–`M4`）、Linux（`x86_64` / `arm64`）或 Windows 11（`x86_64`）

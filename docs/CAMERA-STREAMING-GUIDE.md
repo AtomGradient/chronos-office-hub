@@ -59,6 +59,10 @@ python3 office_hub.py --serve --port 8091 \
 python3 office_hub.py --serve --port 8091
 ```
 
+Open `http://127.0.0.1:8091/` in a browser to inspect camera snapshots, spatial memory Q&A, and untrusted input isolation:
+
+![Office Hub Web Console](../assets/screenshots/03-office-hub-demo-stream-web.png)
+
 ### Option 1A: Stream a Local `.mp4` Video File (`ffmpeg` One-Liner)
 
 Sample 1 frame every 2 seconds (`fps=0.5`) directly from a local `.mp4` file into a named camera location:

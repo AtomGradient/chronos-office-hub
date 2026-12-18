@@ -60,6 +60,10 @@ python3 office_hub.py --serve --port 8091 \
 python3 office_hub.py --serve --port 8091
 ```
 
+在浏览器打开 `http://127.0.0.1:8091/` 即可查看多机位快照、空间记忆问答与不可信外部输入隔离效果：
+
+![Office Hub 网页控制台](../assets/screenshots/03-office-hub-demo-stream-web.png)
+
 ### 方式 1A：本地 `.mp4` 视频文件一行接入
 
 按每 2 秒 1 帧（`fps=0.5`）从任意本地视频文件抽帧并绑定到指定空间位置：

@@ -4,6 +4,16 @@ English | [简体中文](README.zh-CN.md)
 
 A multi-camera spatial memory hub built on [Chronos SDK 0.6.17](https://github.com/AtomGradient/chronos-kit) (`chronos-learn==0.6.17` and `chronos-infer==0.6.17`). It binds camera feeds to named locations (`lobby`, `meeting_room`, `desk_a`), preserves object locations when items move outside an individual camera's view, blocks untrusted external feeds from overwriting verified observations, and answers spatial questions locally across Qwen3.5 and Gemma-4 models (including native Apple Metal `Qwen3.5` / `Gemma-4 VLM` and `OpenVINO VLM`).
 
+## Live Deployment & Web Console Gallery
+
+### 1. Multi-Camera Spatial Brain Canvas & 2D RF Radar
+![Multi-Camera Spatial Brain Canvas](assets/screenshots/01-spatial-brain-canvas-live.png)
+
+### 2. Large-Screen TV Observatory & Local Web Q&A Console
+| Large-Screen TV Spatial Observatory (`/tv`) | Local Web Console & Untrusted Feed Isolation |
+| :---: | :---: |
+| ![TV Three-Screen Spatial Observatory](assets/screenshots/02-tv-3screen-observatory.png) | ![Office Hub Web Console](assets/screenshots/03-office-hub-demo-stream-web.png) |
+
 ## Requirements
 
 - macOS 14.0+ on Apple Silicon (`M1`–`M4`), Linux (`x86_64` / `arm64`), or Windows 11 (`x86_64`)
@@ -46,3 +56,4 @@ Open `http://127.0.0.1:8091/` in a browser to inspect camera snapshots, recent s
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+

@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
@@ -653,6 +654,24 @@ class TestPublicDocsContract(unittest.TestCase):
             if line.strip() and not line.strip().startswith("#")
         }
         self.assertEqual(req_lines, {"chronos-learn==0.6.17", "chronos-infer==0.6.17"})
+
+        expected_shots = (
+            "assets/screenshots/01-spatial-brain-canvas-live.png",
+            "assets/screenshots/02-tv-3screen-observatory.png",
+            "assets/screenshots/03-office-hub-demo-stream-web.png",
+        )
+        en_text = readme_en.read_text(encoding="utf-8")
+        zh_text = readme_zh.read_text(encoding="utf-8")
+        for rel_shot in expected_shots:
+            self.assertIn(rel_shot, en_text)
+            self.assertIn(rel_shot, zh_text)
+            shot_path = REPO_ROOT / rel_shot
+            self.assertTrue(shot_path.is_file(), f"Missing screenshot asset: {shot_path}")
+            raw_hdr = shot_path.read_bytes()[:24]
+            self.assertEqual(raw_hdr[:8], b"\x89PNG\r\n\x1a\n", f"Invalid PNG signature: {rel_shot}")
+            width, height = struct.unpack(">II", raw_hdr[16:24])
+            self.assertGreaterEqual(width, 600, f"Screenshot width < 600: {rel_shot} ({width}x{height})")
+            self.assertGreaterEqual(height, 400, f"Screenshot height < 400: {rel_shot} ({width}x{height})")
 
     def test_vlm_open_delegates_to_cross_platform_vlmsession_and_openvino_static_ir(self) -> None:
         with tempfile.TemporaryDirectory(prefix="test_office_vlm_ov_") as tmp:
