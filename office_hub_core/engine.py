@@ -67,8 +67,11 @@ def _clean_memory_capsule(raw_capsule: str) -> str:
     text = (raw_capsule or "").strip()
     if not text:
         return ""
-    text = re.sub(r"^\[Chronos\s+V\d+\s+Routed\s+Capsule\]", "[Matched Spatial Memories]", text)
+    text = re.sub(r"^\[Chronos\s+V\d+\s+Routed\s+Capsule\]", "[Relevant Memory Context]", text)
     text = re.sub(r"\[scope:[A-Za-z0-9_|=.-]+\]\s*", "", text)
+    text = re.sub(r"\bsubject=locus:", "zone=", text)
+    text = text.replace("ZERO_GATE", "No personal memory used (Privacy Protected)")
+    text = text.replace("LOCAL_FOV", "Current View")
     return text.strip()
 
 

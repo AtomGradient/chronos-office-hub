@@ -110,8 +110,13 @@ def run_demo_stream(
         ) as writer_hub:
             summary_init = writer_hub.runtime_summary()
             if not emit_json:
+                engine_label = (
+                    "On-Device Encrypted Memory"
+                    if summary_init["mode"] == "memory_only"
+                    else f"Continuous Memory Engine ({summary_init['mode']})"
+                )
                 print(
-                    f"[runtime] mode={summary_init['mode']} backend={summary_init['backend']} "
+                    f"[runtime] engine={engine_label} backend={summary_init['backend']} "
                     f"device={summary_init['device']}"
                 )
 
@@ -150,7 +155,7 @@ def run_demo_stream(
                 if not emit_json:
                     tag = f"camera={cid}" if cid else f"source={step['source']}"
                     print(
-                        f"  [step {step['step']}] {step['timestamp']} ({tag}, location={step['location']}): "
+                        f"  [step {step['step']}] {step['timestamp']} ({tag}, Zone / Location={step['location']}): "
                         f"{step['text']}"
                     )
 
@@ -175,12 +180,12 @@ def run_demo_stream(
         ) as reader_hub:
             reloaded = reader_hub.runtime_summary()
             if reloaded["generation_id"] <= 0:
-                failures.append("Expected persisted generation_id > 0 after restart")
+                failures.append("Expected persisted Sync Version > 0 after restart")
 
             if not emit_json:
                 print(
-                    f"\n[reload] Reopened persisted spatial state (generation={reloaded['generation_id']}, "
-                    f"active_memories={reloaded['active_memories']})"
+                    f"\n[reload] Reopened On-Device Encrypted Memory (Sync Version={reloaded['generation_id']}, "
+                    f"Memory Entries={reloaded['active_memories']})"
                 )
 
             for check in DEMO_VERIFICATION_QUESTIONS:
@@ -220,9 +225,18 @@ def run_demo_stream(
 
                 if not emit_json:
                     verdict = "PASS" if passed else "FAIL"
+                    unit = "Memory Entry" if matched == 1 else "Memory Entries"
+                    mem_note = (
+                        f"Relevant Memory Context: {matched} {unit}"
+                        if matched > 0
+                        else "No personal memory used (Privacy Protected)"
+                    )
+                    ans_display = ans["answer"] or (
+                        "No personal memory used (Privacy Protected)." if matched == 0 else ""
+                    )
                     print(
                         f"  [{verdict}] Q: {check['question']}\n"
-                        f"         A: {ans['answer']} (matched_memories={matched}, {ans['elapsed_ms']} ms)"
+                        f"         A: {ans_display} ({mem_note}, {ans['elapsed_ms']} ms)"
                     )
 
         report = {
@@ -292,7 +306,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--learn-only",
         action="store_true",
-        help="Run standalone spatial memory without loading a language model.",
+        help="Run standalone On-Device Encrypted Memory without loading a language model.",
     )
     parser.add_argument(
         "--tier",
@@ -303,7 +317,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--state-dir",
         default=None,
-        help="Directory for encrypted persistent spatial memory.",
+        help="Directory for On-Device Encrypted Memory storage.",
     )
     parser.add_argument(
         "--cache-dir",
@@ -391,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
             state_dir,
             passphrase=args.passphrase,
         )
-        print(json.dumps(res, indent=2) if args.json else f"Imported bundle into {res['state_dir']} (generation={res['generation_id']})")
+        print(json.dumps(res, indent=2) if args.json else f"Imported encrypted memory bundle into {res['state_dir']} (Sync Version={res['generation_id']})")
         return 0
 
     if args.demo_stream:
@@ -458,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:
                 location=args.location,
                 topic=args.topic,
             )
-            print(json.dumps(rec, indent=2, ensure_ascii=False) if args.json else f"Recorded observation event_id={rec['event_id']} generation={rec['generation_id']}")
+            print(json.dumps(rec, indent=2, ensure_ascii=False) if args.json else f"Recorded observation event_id={rec['event_id']} Sync Version={rec['generation_id']}")
 
         if args.ask:
             ans = hub.ask(args.ask)

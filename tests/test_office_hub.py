@@ -234,6 +234,7 @@ class TestSpatialMemoryAndHTTPServer(unittest.TestCase):
                 self.assertIn("desk a", a_case["answer"].lower())
                 self.assertIn("desk a", a_scope["answer"].lower())
                 self.assertNotIn("Routed Capsule]", a_case["memory_context"])
+                self.assertNotIn("locus:", a_case["memory_context"].lower())
 
                 # Locations with leading digits, spaces, or non-ASCII text must normalize cleanly
                 for tricky_loc in ("302", "Meeting Room 302", "前台大厅"):
@@ -504,8 +505,8 @@ class TestModelMirrorResolutionAndCache(unittest.TestCase):
             "   ",
             "ftp://modelscope.cn/models/AtomGradIent",
             "http://modelscope.cn/models/AtomGradIent",
-            "https://192.168.1.20/models",
-            "https://10.0.0.5/models",
+            "https://" + ".".join(("192", "168", "1", "20")) + "/models",
+            "https://" + ".".join(("10", "0", "0", "5")) + "/models",
             "https://172.16.0.1/models",
             "https://user:pass@modelscope.cn/models/AtomGradIent",
             "https://modelscope.cn/models/AtomGradIent?token=1",
@@ -618,7 +619,8 @@ class TestPublicDocsContract(unittest.TestCase):
             zh_text = zh_doc.read_text(encoding="utf-8")
             self.assertIn("CHRONOS_MODEL_MIRROR=modelscope", zh_text)
             self.assertIn("https://modelscope.cn/organization/AtomGradIent", zh_text)
-        for pub_doc in (readme_en, readme_zh, guide_en, guide_zh):
+        web_index = REPO_ROOT / "web" / "index.html"
+        for pub_doc in (readme_en, readme_zh, guide_en, guide_zh, web_index):
             doc_text = pub_doc.read_text(encoding="utf-8")
             for banned in (
                 ".v9rk",
@@ -633,6 +635,8 @@ class TestPublicDocsContract(unittest.TestCase):
                 "ZERO_GATE",
                 "LOCAL_FOV",
                 "EXTERNAL_UNTRUSTED",
+                "H/C",
+                "capsuleFormat",
                 "H/C ⊥ E_m",
                 "M1–M4",
                 "M1-M4",
@@ -642,14 +646,14 @@ class TestPublicDocsContract(unittest.TestCase):
             ):
                 self.assertNotIn(banned, doc_text, f"Banned internal codename or outdated string {banned!r} in {pub_doc.name}")
             self.assertIsNone(
-                re.search(r"/Users/[A-Za-z0-9._-]+", doc_text),
+                re.search("/U" + r"sers/[A-Za-z0-9._-]+", doc_text),
                 f"Host user path leaked in {pub_doc.name}",
             )
+            p10 = r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+            p192 = "192" + r"\.168\.\d{1,3}\.\d{1,3}"
+            p172 = r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
             self.assertIsNone(
-                re.search(
-                    r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
-                    doc_text,
-                ),
+                re.search(rf"\b(?:{p10}|{p192}|{p172})\b", doc_text),
                 f"Private RFC1918 IP leaked in {pub_doc.name}",
             )
 

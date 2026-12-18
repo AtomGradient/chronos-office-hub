@@ -158,10 +158,13 @@
         const res = await fetch('/api/v1/status', { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
-        statusMeta.textContent = `${data.backend} (${data.device}) · active=${data.active_memories} · archived=${data.archived_records} · gen=${data.generation_id}`;
+        const engineLabel = data.mode === 'memory_only'
+          ? 'On-Device Encrypted Memory'
+          : `${data.backend} (${data.device}) · Continuous Memory Engine`;
+        statusMeta.textContent = `${engineLabel} · Memory Entries: ${data.active_memories} · Archived: ${data.archived_records} · Sync Version: ${data.generation_id}`;
         const cams = Array.isArray(data.cameras) ? data.cameras : [];
         camGrid.innerHTML = cams.length === 0
-          ? '<div class="meta">No camera frames ingested yet.</div>'
+          ? '<div class="meta">No camera frames received yet.</div>'
           : cams.map((c) => `
             <div class="cam-card">
               ${c.has_frame ? `<img src="/snapshot/${encodeURIComponent(c.camera_id)}?seq=${c.sequence}" alt="${esc(c.label)}" />` : '<div style="height:126px;display:flex;align-items:center;justify-content:center" class="meta">Waiting for frame</div>'}
@@ -170,13 +173,13 @@
                   <strong>${esc(c.label)}</strong>
                   <span class="badge ${c.stale ? 'warn' : 'ok'}">${c.stale ? 'idle' : 'live'} #${c.sequence}</span>
                 </div>
-                <div class="meta">location: ${esc(c.location)}</div>
+                <div class="meta">Zone / Location: ${esc(c.location)}</div>
               </div>
             </div>`).join('');
         const evs = Array.isArray(data.recent_observations) ? data.recent_observations : [];
         eventList.innerHTML = evs.slice(0, 12).map((e) => `
           <li>
-            <div class="event-head">${esc(e.timestamp)} · ${esc(e.source)} · location=${esc(e.location)}</div>
+            <div class="event-head">${esc(e.timestamp)} · ${esc(e.source)} · Zone / Location: ${esc(e.location)}</div>
             <div>${esc(e.text)}</div>
           </li>`).join('');
       } catch (_) {}
@@ -187,7 +190,7 @@
       const q = questionInput.value.trim();
       if (!q) return;
       askBtn.disabled = true;
-      answerBox.textContent = 'Querying spatial memory...';
+      answerBox.textContent = 'Checking On-Device Encrypted Memory...';
       try {
         const res = await fetch('/api/v1/ask', {
           method: 'POST',
@@ -195,9 +198,16 @@
           body: JSON.stringify({ question: q }),
         });
         const data = await res.json();
-        answerBox.textContent = data.ok
-          ? `${data.answer}\n\n[matched_memories=${data.matched_memories} · ${data.elapsed_ms} ms]`
-          : `Error: ${data.error || 'request_failed'}`;
+        if (data.ok) {
+          const matchedCount = Number(data.matched_memories || 0);
+          const memLabel = matchedCount > 0
+            ? `Relevant Memory Context (${matchedCount} ${matchedCount === 1 ? 'Memory Entry' : 'Memory Entries'})`
+            : 'No personal memory used (Privacy Protected)';
+          const answerText = data.answer || (matchedCount === 0 ? 'No personal memory used (Privacy Protected).' : '');
+          answerBox.textContent = `${answerText}\n\n[${memLabel} · ${data.elapsed_ms} ms]`;
+        } else {
+          answerBox.textContent = `Error: ${data.error || 'request_failed'}`;
+        }
       } catch (err) {
         answerBox.textContent = `Request error: ${err}`;
       } finally {

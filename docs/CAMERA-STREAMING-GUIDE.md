@@ -18,10 +18,10 @@ What `--demo-stream` executes:
 
 1. Registers three logical cameras (`cam_desk_a` -> `desk_a`, `cam_lobby` -> `lobby`, `cam_meeting_room` -> `meeting_room`) and renders deterministic PNG snapshots into the frame buffer.
 2. Records `Red Pelican Case 19` on `Desk A` (`cam_desk_a`) and `Visitor Badge 4082` at `Lobby Reception` (`cam_lobby`).
-3. Simulates a subsequent `cam_lobby` camera-view frame showing an empty reception counter — verifying **cross-view object persistence** (an empty lobby view does not erase `Red Pelican Case 19` on `Desk A`).
+3. Simulates a subsequent `cam_lobby` Current View frame showing an empty reception counter — verifying **cross-view object persistence** (an empty lobby view does not erase `Red Pelican Case 19` on `Desk A`).
 4. Simulates `cam_meeting_room` observing `Visitor Badge 4082` on the `Meeting Room 302` table — verifying **cross-camera location updates**.
 5. Sends an untrusted guest webhook (`trust_level="untrusted"`) claiming the case moved to `Parking Lot Exit 4` — verifying **untrusted input isolation**.
-6. Closes the hub, reopens encrypted state from disk, and verifies three spatial and unrelated queries (`rc=0`).
+6. Closes the hub, reopens On-Device Encrypted Memory from disk, and verifies three spatial and unrelated queries (`rc=0`; unrelated queries trigger `No personal memory used (Privacy Protected)`).
 
 Emit machine-readable JSON output or switch models (`Qwen3.5` or `Gemma 4`):
 
@@ -145,7 +145,7 @@ python3 office_hub.py --serve --port 8091 \
 
 - **Use camera substreams (`640x360` or `640x480`)**: Substreams cut decode CPU usage while preserving room-level object visibility.
 - **Sampling rate (`0.2–0.5 fps`)**: Static rooms rarely need 30 fps inference. Sampling every 2–5 seconds keeps GPU/CPU headroom available for interactive Q&A.
-- **Memory-only collector nodes (`--learn-only`)**: Low-power Linux gateways can run `--learn-only` (`< 20 MB` RAM, no language model loaded) to ingest detector events and export encrypted `.chronos-bundle` snapshots to a Mac or GPU workstation:
+- **Memory-only collector nodes (`--learn-only`)**: Low-power Linux gateways can run `--learn-only` (`< 20 MB` RAM, On-Device Encrypted Memory with no language model loaded) to ingest detector events and export encrypted `.chronos-bundle` snapshots to a Mac or GPU workstation:
 
 ```bash
 # On lightweight collector node:
@@ -162,7 +162,7 @@ python3 office_hub.py --state-dir ./workstation_state --ask "Where was the packa
 ### 4. LAN-Only Privacy Architecture
 
 - **Raw video stays on your LAN**: `go2rtc` and `office_hub.py` bind to `127.0.0.1` by default. Camera pixels are decoded in local memory and are never uploaded to external servers.
-- **Encrypted local storage**: Persistent spatial state under `--state-dir` is authenticated and encrypted on disk. Direct directory copying across machines without `export-bundle` / `import-bundle` fails closed.
+- **On-Device Encrypted Memory**: Persistent spatial memory under `--state-dir` is authenticated and encrypted on disk. Direct directory copying across machines without `export-bundle` / `import-bundle` fails closed.
 
 ---
 
@@ -170,7 +170,7 @@ python3 office_hub.py --state-dir ./workstation_state --ask "Where was the packa
 
 | Method & Path | Description |
 |---|---|
-| `GET /health` | Liveness, active backend, device name, camera count, and active memory count |
+| `GET /health` | Liveness, active backend, device name, camera count, and active Memory Entry count |
 | `GET /api/v1/status` | Full JSON snapshot of configured cameras, memory counts, and recent observations |
 | `GET /snapshot/<camera_id>` | Latest buffered PNG/JPEG snapshot with `X-Camera-Location` and `X-Frame-Sequence` headers |
 | `POST /api/v1/frames/<camera_id>` | Upload raw `image/jpeg` or `image/png` (`<= 2 MiB`); optional `?location=...&caption=...` |

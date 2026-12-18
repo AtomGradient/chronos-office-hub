@@ -18,10 +18,10 @@ python3 office_hub.py --demo-stream
 
 1. 注册三路机位（`cam_desk_a` -> `desk_a`、`cam_lobby` -> `lobby`、`cam_meeting_room` -> `meeting_room`）并生成 PNG 示例画面写入帧缓存。
 2. 记录 `Red Pelican Case 19` 放置在 `Desk A`（`cam_desk_a`），以及 `Visitor Badge 4082` 登记在 `Lobby Reception`（`cam_lobby`）。
-3. 模拟 `cam_lobby` 随后拍到前台桌面为空的局部画面——验证**跨机位视野物品保持**（前台镜头内未见箱子，不会抹除 `Desk A` 上的位置记录）。
+3. 模拟 `cam_lobby` 随后拍到前台桌面为空的当前视野画面——验证**跨机位视野物品保持**（前台镜头内未见箱子，不会抹除 `Desk A` 上的位置记录）。
 4. 模拟 `cam_meeting_room` 拍到 `Visitor Badge 4082` 出现在 `Meeting Room 302` 会议桌——验证**跨机位位置更新**。
 5. 注入一条外部不可信 Webhook（`trust_level="untrusted"`）声称箱子被移至停车场——验证**不可信输入隔离**。
-6. 关闭实例后从磁盘重新加载加密持久状态，执行 3 项空间问答与无关问题测试并返回退出码 `0`。
+6. 关闭实例后从磁盘重新加载本地加密记忆，执行 3 项空间问答与无关问题测试并返回退出码 `0`（无关问题显示“未调用个人记忆（隐私保护）”）。
 
 输出 JSON 结果或切换不同模型家族（`Qwen3.5` 与 `Gemma 4`）：
 
@@ -146,7 +146,7 @@ python3 office_hub.py --serve --port 8091 \
 
 - **优先使用子码流（`640x360` 或 `640x480`）**：大幅降低解码开销，同时足以识别桌面与房间级物品位置。
 - **推荐抽帧频率 `0.2–0.5 fps`**：每 2–5 秒采样一次即可覆盖室内物品位置变化，为实时问答留出充裕算力。
-- **轻量无模型采集节点（`--learn-only`）**：低功耗网关可开启 `--learn-only`（常驻内存 `< 20 MB`，不加载语言模型）记录空间事件，并导出加密 `.chronos-bundle` 发往 Mac 或 GPU 主机问答：
+- **轻量无模型采集节点（`--learn-only`）**：低功耗网关可开启 `--learn-only`（常驻内存 `< 20 MB`，仅运行本地加密记忆，不加载语言模型）记录空间事件，并导出加密 `.chronos-bundle` 发往 Mac 或 GPU 主机问答：
 
 ```bash
 # 轻量采集端：
@@ -163,7 +163,7 @@ python3 office_hub.py --state-dir ./workstation_state --ask "Where was the packa
 ### 4. 原始视频流 100% 局域网不出端隐私说明
 
 - **视频流留在本机与局域网**：`go2rtc` 与 `office_hub.py` 默认仅监听 `127.0.0.1`。视频帧在本地内存解码处理，不向任何外部云服务上传原始视频、截图或提问内容。
-- **磁盘加密存储**：`--state-dir` 下的持久空间记忆默认加密落盘；未经 `export-bundle` / `import-bundle` 直接跨机裸拷目录将自动拒绝加载。
+- **本地加密记忆落盘**：`--state-dir` 下的本地加密记忆默认加密落盘；未经 `export-bundle` / `import-bundle` 直接跨机裸拷目录将自动拒绝加载。
 
 ---
 
@@ -171,7 +171,7 @@ python3 office_hub.py --state-dir ./workstation_state --ask "Where was the packa
 
 | 方法与路径 | 说明 |
 |---|---|
-| `GET /health` | 健康检查、当前推理后端、硬件设备名、机位数与活跃记忆条数 |
+| `GET /health` | 健康检查、当前推理后端、硬件设备名、机位数与活跃记忆条目数 |
 | `GET /api/v1/status` | 返回机位列表、持久记忆统计与最近空间观察记录 |
 | `GET /snapshot/<camera_id>` | 获取指定机位最新 PNG/JPEG 快照（含 `X-Camera-Location` 与 `X-Frame-Sequence` 响应头） |
 | `POST /api/v1/frames/<camera_id>` | 上传原始 `image/jpeg` 或 `image/png` 帧（`<= 2 MiB`），支持 `?location=...&caption=...` |

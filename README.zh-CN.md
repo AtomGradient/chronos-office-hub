@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-基于 [Chronos SDK 0.6.17](https://github.com/AtomGradient/chronos-kit)（PyPI `chronos-learn==0.6.17` 与 `chronos-infer==0.6.17`）构建的多机位空间记忆中枢示例。将多个摄像头画面绑定至具体空间位置（如 `lobby`、`meeting_room`、`desk_a`），在物品移出单路镜头视野时保留其历史位置记录，隔离外部不可信输入，并在本地回答空间位置问题（`0.6.17` 同时支持 Apple Metal 原生 `Qwen3.5` / `Gemma-4 VLM` 与 Linux/Windows `OpenVINO VLM`）。
+基于 [Chronos SDK 0.6.17](https://github.com/AtomGradient/chronos-kit)（PyPI `chronos-learn==0.6.17` 与 `chronos-infer==0.6.17`）构建的多机位空间记忆中枢示例。将多个摄像头画面绑定至具体位置区域（如 `lobby`、`meeting_room`、`desk_a`），在物品移出单路镜头的当前视野时保留其历史位置记录，隔离外部不可信输入，并依托本地加密记忆与持续记忆引擎在本地回答空间位置问题（`0.6.17` 同时支持 Apple Metal 原生 `Qwen3.5` / `Gemma-4 VLM` 与 Linux/Windows `OpenVINO VLM`）。
 
 ## 实机部署与电视大屏空间观测台图集
 
@@ -35,7 +35,7 @@ python3 -m unittest discover -s tests -v
 
 ### 2. 运行内置多机位回放（`--demo-stream`）
 
-自动回放三路示例机位（`desk_a`、`lobby`、`meeting_room`），首次运行匿名从 Hugging Face 拉取 `AtomGradient/Qwen3.5-Chronos-0.8B-4bit`（无需配置 `HF_TOKEN`；中国大陆网络环境可先执行 `export CHRONOS_MODEL_MIRROR=modelscope` 切换至[魔搭 ModelScope 镜像](https://modelscope.cn/organization/AtomGradIent)），重新加载磁盘加密状态并验证跨机位物品位置保持与移动更新：
+自动回放三路示例机位（`desk_a`、`lobby`、`meeting_room`），首次运行匿名从 Hugging Face 拉取 `AtomGradient/Qwen3.5-Chronos-0.8B-4bit`（无需配置 `HF_TOKEN`；中国大陆网络环境可先执行 `export CHRONOS_MODEL_MIRROR=modelscope` 切换至[魔搭 ModelScope 镜像](https://modelscope.cn/organization/AtomGradIent)），重新加载本地加密记忆并验证跨机位物品位置保持与移动更新：
 
 ```bash
 # 中国大陆可选：export CHRONOS_MODEL_MIRROR=modelscope
