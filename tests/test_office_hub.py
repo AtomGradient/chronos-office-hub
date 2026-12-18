@@ -10,12 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 import office_hub
 from office_hub_core import (
@@ -630,15 +632,68 @@ class TestPublicDocsContract(unittest.TestCase):
                 "ZERO_GATE",
                 "LOCAL_FOV",
                 "EXTERNAL_UNTRUSTED",
+                "H/C ⊥ E_m",
+                "/Users/alex",
             ):
                 self.assertNotIn(banned, doc_text, f"Banned internal codename {banned!r} in {pub_doc.name}")
+            self.assertIsNone(
+                re.search(
+                    r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
+                    doc_text,
+                ),
+                f"Private RFC1918 IP leaked in {pub_doc.name}",
+            )
 
         req_lines = {
             line.strip()
             for line in reqs.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.strip().startswith("#")
         }
-        self.assertEqual(req_lines, {"chronos-learn==0.6.16", "chronos-infer==0.6.16"})
+        self.assertEqual(req_lines, {"chronos-learn==0.6.17", "chronos-infer==0.6.17"})
+
+    def test_vlm_open_delegates_to_cross_platform_vlmsession_and_openvino_static_ir(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="test_office_vlm_ov_") as tmp:
+            ov_llm_dir = Path(tmp) / "Qwen3.5-Chronos-0.8B-OpenVINO-INT4"
+            ov_vlm_dir = Path(tmp) / "Qwen3.5-Chronos-2B-VLM-OpenVINO-INT4"
+            ov_llm_dir.mkdir()
+            ov_vlm_dir.mkdir()
+            (ov_llm_dir / "openvino_model.xml").write_text("<net/>", encoding="utf-8")
+            (ov_vlm_dir / "openvino_vision_embeddings_merger_model.xml").write_text("<net/>", encoding="utf-8")
+
+            fake_llm_ref = mock.Mock(model_id="AtomGradient/Qwen3.5-Chronos-0.8B-OpenVINO-INT4", model_dir=ov_llm_dir)
+            fake_vlm_ref = mock.Mock(model_id="AtomGradient/Qwen3.5-Chronos-2B-VLM-OpenVINO-INT4", model_dir=ov_vlm_dir)
+            fake_vlm_sess = mock.Mock()
+            fake_brain = mock.Mock()
+            fake_brain.memory.info.return_value = {"current_generation_id": 1}
+            fake_brain.memory.introspect.return_value = {"active_slot_count": 0, "cold_record_count": 0}
+            fake_brain.infer.info.return_value = {
+                "backend_name": "openvino",
+                "device_name": "CPU",
+                "gpu_backend_active": False,
+            }
+
+            with (
+                mock.patch("office_hub_core.engine.prepare_model_cache", side_effect=[fake_llm_ref, fake_vlm_ref]),
+                mock.patch("office_hub_core.engine.VLMSession.open", return_value=fake_vlm_sess) as mock_vlm_open,
+                mock.patch("office_hub_core.engine.ChronosBrain.open", return_value=fake_brain) as mock_brain_open,
+            ):
+                with SpatialMemoryHub(
+                    model_id="AtomGradient/Qwen3.5-Chronos-0.8B-OpenVINO-INT4",
+                    vlm_model_id="AtomGradient/Qwen3.5-Chronos-2B-VLM-OpenVINO-INT4",
+                ) as hub:
+                    self.assertTrue(hub.has_vlm)
+                    summary = hub.runtime_summary()
+                    self.assertEqual(summary["mode"], "multimodal_vlm")
+                    self.assertEqual(summary["backend"], "openvino")
+                    self.assertEqual(summary["vlm_model_id"], "AtomGradient/Qwen3.5-Chronos-2B-VLM-OpenVINO-INT4")
+
+                mock_vlm_open.assert_called_once_with(ov_vlm_dir)
+                mock_brain_open.assert_called_once()
+                _, kwargs = mock_brain_open.call_args
+                self.assertEqual(kwargs["backend"], "openvino")
+                self.assertFalse(kwargs["use_dual_hidden"])
+                fake_brain.memory.set_latent_arbiter_callback.assert_called_once_with(None)
+                fake_vlm_sess.close.assert_called_once()
 
 
 if __name__ == "__main__":

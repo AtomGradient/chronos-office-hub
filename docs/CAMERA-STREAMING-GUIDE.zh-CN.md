@@ -43,15 +43,20 @@ python3 scripts/fetch_models.py \
 
 ## 第 1 阶：零采购硬件接入（电脑自带摄像头 / 本地 `.mp4` / 闲置手机）
 
-先启动本地服务（在 macOS Apple Silicon 上可附加 `--vlm-model AtomGradient/Qwen3.5-Chronos-2B-VLM-4bit`，对传入的 JPEG/PNG 画面直接执行本地视觉分析与空间入账）：
+先启动本地服务（Chronos `0.6.17` 支持通过 `--vlm-model` 对传入的 JPEG/PNG 画面直接执行本地视觉分析与空间入账：macOS Apple Silicon 原生支持 `Qwen3.5 VLM` 与 `Gemma-4 VLM`，Linux 与 Windows `x86_64` 原生支持 `OpenVINO VLM`）：
 
 ```bash
-# macOS Apple Silicon（启用本地视觉模型直接解析图像帧）
+# macOS Apple Silicon（Apple Metal 原生 Qwen3.5 VLM 或 Gemma-4 VLM）
 python3 office_hub.py --serve --port 8091 \
   --model AtomGradient/Qwen3.5-Chronos-0.8B-4bit \
-  --vlm-model AtomGradient/Qwen3.5-Chronos-2B-VLM-4bit
+  --vlm-model AtomGradient/Gemma-4-Chronos-E2B-VLM-4bit
 
-# Linux 或 macOS（语言模型 + 空间记忆服务）
+# Linux / Windows x86_64（OpenVINO VLM + OpenVINO INT4 语言模型）
+python3 office_hub.py --serve --port 8091 \
+  --model AtomGradient/Qwen3.5-Chronos-0.8B-OpenVINO-INT4 \
+  --vlm-model AtomGradient/Qwen3.5-Chronos-2B-VLM-OpenVINO-INT4
+
+# 任意平台仅启动语言模型 + 空间记忆服务
 python3 office_hub.py --serve --port 8091
 ```
 

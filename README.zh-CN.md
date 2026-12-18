@@ -2,11 +2,11 @@
 
 [English](README.md) | 简体中文
 
-基于 [Chronos SDK 0.6.16](https://github.com/AtomGradient/chronos-kit)（PyPI `chronos-learn==0.6.16` 与 `chronos-infer==0.6.16`）构建的多机位空间记忆中枢示例。将多个摄像头画面绑定至具体空间位置（如 `lobby`、`meeting_room`、`desk_a`），在物品移出单路镜头视野时保留其历史位置记录，隔离外部不可信输入，并在本地回答空间位置问题。
+基于 [Chronos SDK 0.6.17](https://github.com/AtomGradient/chronos-kit)（PyPI `chronos-learn==0.6.17` 与 `chronos-infer==0.6.17`）构建的多机位空间记忆中枢示例。将多个摄像头画面绑定至具体空间位置（如 `lobby`、`meeting_room`、`desk_a`），在物品移出单路镜头视野时保留其历史位置记录，隔离外部不可信输入，并在本地回答空间位置问题（`0.6.17` 同时支持 Apple Metal 原生 `Qwen3.5` / `Gemma-4 VLM` 与 Linux/Windows `OpenVINO VLM`）。
 
 ## 环境要求
 
-- macOS 14.0+（Apple Silicon `M1`–`M4`）或 Linux（`x86_64` / `arm64`）
+- macOS 14.0+（Apple Silicon `M1`–`M4`）、Linux（`x86_64` / `arm64`）或 Windows 11（`x86_64`）
 - Python 3.10+
 - 可选：`ffmpeg` 与 [`go2rtc`](https://github.com/AlexxIT/go2rtc)（用于接入电脑摄像头、本地 `.mp4` 或多路 RTSP/ONVIF 安防摄像头）
 
@@ -19,7 +19,7 @@ git clone https://github.com/AtomGradient/chronos-office-hub.git
 cd chronos-office-hub
 python3 -m venv .venv 2>/dev/null || uv venv --clear --seed .venv
 source .venv/bin/activate
-python3 -m pip install chronos-learn==0.6.16 chronos-infer==0.6.16
+python3 -m pip install chronos-learn==0.6.17 chronos-infer==0.6.17
 python3 -m unittest discover -s tests -v
 ```
 
@@ -38,11 +38,11 @@ python3 office_hub.py --demo-stream
 python3 office_hub.py --serve --seed-demo-cameras --port 8091
 ```
 
-在浏览器打开 `http://127.0.0.1:8091/` 查看各机位快照、空间观察时间线与交互问答。
+在浏览器打开 `http://127.0.0.1:8091/` 查看各机位快照、空间观察时间线与交互问答。可通过 `--vlm-model` 启用本地视觉帧直接解析（macOS Apple Metal 支持 `Qwen3.5` 与 `Gemma-4 VLM`，Linux/Windows `x86_64` 支持 `OpenVINO VLM`）。
 
 ## 扩展文档
 
-- [三阶视频接入与部署指南](docs/CAMERA-STREAMING-GUIDE.zh-CN.md) — 完整三阶接入方案（第 0 阶内置 `--demo-stream` 免硬件体验、第 1 阶本机摄像头/本地 `.mp4` `ffmpeg` 一行推流与闲置手机接入、第 2 阶 `go2rtc` + RTSP/ONVIF 多路安防摄像头机位绑定与局域网不出端隐私说明）、Apple Metal 视觉模型 `--vlm-model` 参数、加密记忆包迁移与 HTTP 接口参考。你或你的编程 Agent 可直接阅读 [`docs/CAMERA-STREAMING-GUIDE.zh-CN.md`](docs/CAMERA-STREAMING-GUIDE.zh-CN.md) 与 [`office_hub.py`](office_hub.py) 获取全部参数细节。
+- [三阶视频接入与部署指南](docs/CAMERA-STREAMING-GUIDE.zh-CN.md) — 完整三阶接入方案（第 0 阶内置 `--demo-stream` 免硬件体验、第 1 阶本机摄像头/本地 `.mp4` `ffmpeg` 一行推流与闲置手机接入、第 2 阶 `go2rtc` + RTSP/ONVIF 多路安防摄像头机位绑定与局域网不出端隐私说明）、Apple Metal（`Qwen3.5` / `Gemma-4 VLM`）与 `OpenVINO VLM` `--vlm-model` 参数、加密记忆包迁移与 HTTP 接口参考。你或你的编程 Agent 可直接阅读 [`docs/CAMERA-STREAMING-GUIDE.zh-CN.md`](docs/CAMERA-STREAMING-GUIDE.zh-CN.md) 与 [`office_hub.py`](office_hub.py) 获取全部参数细节。
 
 ## 开源协议
 

@@ -284,7 +284,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--vlm-model",
         default=None,
-        help="Optional Vision-Language Model ID for direct camera frame analysis on macOS Apple Metal.",
+        help=(
+            "Optional Vision-Language Model ID for direct camera frame analysis "
+            "(Qwen3.5 / Gemma-4 VLM on macOS Apple Metal, or OpenVINO VLM on Linux/Windows x86_64)."
+        ),
     )
     parser.add_argument(
         "--learn-only",

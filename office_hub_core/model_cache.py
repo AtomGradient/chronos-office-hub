@@ -89,7 +89,7 @@ def _download_atomic(url: str, dst: Path, *, timeout: float = 180.0) -> None:
     tmp = dst.with_name(f".{dst.name}.tmp.{os.getpid()}")
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "chronos-office-hub/0.6.16"},
+        headers={"User-Agent": "chronos-office-hub/0.6.17"},
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp, tmp.open("wb") as out:

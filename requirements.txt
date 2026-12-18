@@ -1,2 +1,2 @@
-chronos-learn==0.6.16
-chronos-infer==0.6.16
+chronos-learn==0.6.17
+chronos-infer==0.6.17

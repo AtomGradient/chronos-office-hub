@@ -9,7 +9,6 @@ import hashlib
 import os
 from pathlib import Path
 import re
-import sys
 import tempfile
 import threading
 import time
@@ -165,7 +164,7 @@ def _parse_observation_type(raw: str | int | None, *, scope_int: int) -> int:
 
 
 class SpatialMemoryHub:
-    """Multi-camera spatial memory hub backed by `chronos-learn` and `chronos-infer` 0.6.16."""
+    """Multi-camera spatial memory hub backed by `chronos-learn` and `chronos-infer` 0.6.17."""
 
     def __init__(
         self,
@@ -217,10 +216,6 @@ class SpatialMemoryHub:
 
         vlm_sess: VLMSession | None = None
         if vlm_model_id:
-            if sys.platform != "darwin":
-                raise RuntimeError(
-                    "--vlm-model direct camera frame analysis requires macOS Apple Silicon (Metal) in Chronos 0.6.16."
-                )
             vlm_ref = prepare_model_cache(
                 vlm_model_id.strip(),
                 cache_dir=cache_dir,
@@ -228,16 +223,23 @@ class SpatialMemoryHub:
                 use_default_local_caches=use_default_local_caches,
                 quiet=quiet,
             )
-            vlm_sess = VLMSession.open_apple(vlm_ref.model_dir)
+            vlm_sess = VLMSession.open(vlm_ref.model_dir)
             self._vlm_model_id = vlm_ref.model_id
 
+        is_static_openvino = (ref.model_dir / "openvino_model.xml").is_file() or (
+            ref.model_dir / "openvino_language_model.xml"
+        ).is_file()
         try:
             brain = ChronosBrain.open(
                 ref.model_dir,
                 state_dir=self._state_dir,
                 tier=tier,
+                backend="openvino" if is_static_openvino else 0,
                 vlm_session=vlm_sess,
+                use_dual_hidden=not is_static_openvino,
             )
+            if is_static_openvino and hasattr(brain.memory, "set_latent_arbiter_callback"):
+                brain.memory.set_latent_arbiter_callback(None)
             brain.infer.configure_sampling(
                 temperature=0.0,
                 top_p=1.0,

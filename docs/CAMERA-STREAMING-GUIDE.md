@@ -42,15 +42,20 @@ python3 scripts/fetch_models.py \
 
 ## Stage 1: Zero-Purchase Hardware (Laptop Webcam, Local `.mp4`, or Spare Phone)
 
-Start the local hub first (add `--vlm-model AtomGradient/Qwen3.5-Chronos-2B-VLM-4bit` on macOS Apple Silicon to run direct image-to-memory analysis on incoming JPEG/PNG frames):
+Start the local hub first (in Chronos `0.6.17`, pass `--vlm-model` to run direct image-to-memory analysis on incoming JPEG/PNG frames using `Qwen3.5 VLM` or `Gemma-4 VLM` on macOS Apple Metal, or `OpenVINO VLM` on Linux and Windows `x86_64`):
 
 ```bash
-# macOS Apple Silicon with direct visual frame analysis
+# macOS Apple Silicon (Qwen3.5 VLM or Gemma-4 VLM on Apple Metal)
 python3 office_hub.py --serve --port 8091 \
   --model AtomGradient/Qwen3.5-Chronos-0.8B-4bit \
-  --vlm-model AtomGradient/Qwen3.5-Chronos-2B-VLM-4bit
+  --vlm-model AtomGradient/Gemma-4-Chronos-E2B-VLM-4bit
 
-# Linux or macOS language + spatial memory hub
+# Linux / Windows x86_64 (OpenVINO VLM + OpenVINO INT4 language model)
+python3 office_hub.py --serve --port 8091 \
+  --model AtomGradient/Qwen3.5-Chronos-0.8B-OpenVINO-INT4 \
+  --vlm-model AtomGradient/Qwen3.5-Chronos-2B-VLM-OpenVINO-INT4
+
+# Language + spatial memory hub on any platform (no VLM loaded)
 python3 office_hub.py --serve --port 8091
 ```
 
@@ -181,7 +186,7 @@ chronos-office-hub/
 ├── office_hub.py                  # Main CLI (--demo-stream, --serve, --observe, --ask, bundle export/import)
 ├── office_hub_core/
 │   ├── demo_assets.py             # Built-in multi-camera scenario, PNG renderer, and CameraFrameStore
-│   ├── engine.py                  # Thread-safe SpatialMemoryHub over chronos-learn & chronos-infer 0.6.16
+│   ├── engine.py                  # Thread-safe SpatialMemoryHub over chronos-learn & chronos-infer 0.6.17
 │   ├── model_cache.py             # Anonymous HF / ModelScope model downloader with SHA-256 check & os.link cache reuse
 │   ├── server.py                  # Local HTTP server & REST endpoints
 │   └── stream_worker.py           # Optional ffmpeg RTSP/video MJPEG frame sampler
