@@ -633,9 +633,12 @@ class TestPublicDocsContract(unittest.TestCase):
                 "LOCAL_FOV",
                 "EXTERNAL_UNTRUSTED",
                 "H/C ⊥ E_m",
-                "/Users/alex",
             ):
                 self.assertNotIn(banned, doc_text, f"Banned internal codename {banned!r} in {pub_doc.name}")
+            self.assertIsNone(
+                re.search(r"/Users/[A-Za-z0-9._-]+", doc_text),
+                f"Host user path leaked in {pub_doc.name}",
+            )
             self.assertIsNone(
                 re.search(
                     r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b",
